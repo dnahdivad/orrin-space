@@ -1,0 +1,11 @@
+{
+  "name": "orrin-space",
+  "private": true,
+  "description": "Orrin: a cockpit space trading game. Multiplayer server with no dependencies.",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -23,6 +23,8 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
+**Online (two players):** `PLAYERS="dave:KITE:<token>,dan:<SHIP>:<token>" npm start`, then each player opens `/?p=<their token>`. Tokens are at least 16 characters and live only in the host's environment. Never commit them; this repo is public. Optional: `STATE_FILE` (default `data/state.json`), `DEADLINE_HOURS` (default 12), `PORT`.
+
 Opening `index.html` straight from disk half-works: the painted rooms need a web server, because their screen masks read image pixels.
 
 ## File map
@@ -37,6 +39,9 @@ Opening `index.html` straight from disk half-works: the painted rooms need a web
 | `js/mods.js` | Hull modules, shipyards, pixel exterior with paint |
 | `js/main.js` | Input handlers, help text, startup |
 | `js/content.js` | Loads content packs |
+| `js/net.js` | Online client: polls `/api/view`, sends commits, actions and cabin edits |
+| `server/server.js` | Node server, no dependencies. Runs the engine in a `vm` sandbox, serves files and the API |
+| `server/world.js` | Shared galaxy: players, views, commits, ticks, deadline |
 | `css/style.css` | All styles |
 | `assets/` | Room paintings, hull, ship sprite atlas (ships are CC0, by Wisedawn) |
 
@@ -49,6 +54,14 @@ Scripts are classic scripts sharing globals, and the load order in `index.html` 
 - **Real time:** `frame()` runs every animation frame and handles heat, walking, the battle timer, the hum and every canvas.
 - **UI:** `render()` rebuilds the header, room buttons, the current room's console and the HUD. Console HTML is regenerated on every render, so don't keep state in the DOM.
 - **Test hook:** `window.__orrin` exposes `G`, `advance`, `newGame`, `render` and `setStill`.
+
+## Multiplayer (how the engine shares one galaxy)
+
+- Per-player fields (`PF` in engine.js: credits, order, heat, home, feed and so on) live in `G.players[id]` on the server. `withPlayer(id, fn)` swaps them onto `G` while `fn` runs, so most engine code still reads `G.credits` and `you()`.
+- `CUR` is the player being run. `PL(id)` gets any player's data. In single-player `CUR` is `'you'` and `PL` returns `G`.
+- The server's view maps the player's own ship id to `'you'`, so the client UI doesn't know it is online. Every player action goes through `doAct()` with the names in `ACTS`; the server validates it. Add new actions there, not as direct state edits in `main.js`.
+- The galaxy ticks when every player has committed (players in battle count as ready), or at the deadline. A battle with humans in it resolves a round when all of them commit, or at the deadline.
+- Players can fight each other under the same rules as raiders (crimes, bounties, Wardens).
 
 ## Painted rooms (how to add one)
 
@@ -80,7 +93,7 @@ Ask for **blank dark screens**, because the game draws onto them. Name every obj
 
 - Every module, item and choice should have a cost alongside its benefit. Don't add anything that's simply better.
 - Show state in the world, not just in numbers: crates in the racks, glow on the core, fins that heat up.
-- Before committing: start a new game, play ten ticks, enter a fight, visit every room, and check the console for errors.
+- Before committing: start a new game, play ten ticks, enter a fight, visit every room, and check the console for errors. If you touched the engine, also run the server with two test tokens and play a few ticks in two browser tabs.
 
 ## Roadmap
 

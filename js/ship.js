@@ -1,5 +1,4 @@
 /* ---------- ship interior ---------- */
-const PN={eng:'Engines',shd:'Shields',wpn:'Weapons',sns:'Sensors'};
 const ROOMS={
  reactor:{n:'Reactor',x:0,y:2,w:2,h:3,c:[1,3],col:'#24130f'},
  cargo:{n:'Cargo bay',x:3,y:0,w:4,h:3,c:[4,2],col:'#181923'},
@@ -20,9 +19,7 @@ function arrive(k){walk.dest=null;if(G.ui.room!==k){G.ui.room=k;save();render()}
 function shipClick(e){if(G.ui.view==='ext')return;const r=e.currentTarget.getBoundingClientRect(),T=r.width/14;const tx=Math.floor((e.clientX-r.left-T*.5)/T),ty=Math.floor((e.clientY-r.top-T*.5)/T);const k=roomAt(tx,ty);if(k&&k!=='corr'){audioInit();goRoom(k);rRooms()}}
 
 let roundLeft=null,resetting=null;
-function trip(){const y=you();const on=Object.keys(G.brk).filter(k=>G.brk[k]&&y.p[k]>0);if(!on.length){G.heat=90;return}
- const k=on.sort((a,b)=>y.p[b]-y.p[a])[0];G.brkPrev[k]=y.p[k];y.p[k]=0;G.brk[k]=false;G.heat=70;sfx('klaxon');
- log(`BREAKER TRIPPED: ${PN[k]} lost power. Reset it in the reactor room.`);render()}
+function trip(){if(tripCore()!==null){sfx('klaxon');render()}}
 function realtime(dt){const y=you();if(!y)return;if(G.ui.view==='ext'&&!ext.drag)ext.yaw+=dt*.22;
  if(walk.path.length){const[tx,ty]=walk.path[0],sp=4.2*dt,dx=tx-walk.x,dy=ty-walk.y,d=Math.hypot(dx,dy);
   if(d<=sp){walk.x=tx;walk.y=ty;walk.path.shift();sfx('step');if(!walk.path.length&&walk.dest)arrive(walk.dest)}else{walk.x+=dx/d*sp;walk.y+=dy/d*sp}}
@@ -36,7 +33,7 @@ function realtime(dt){const y=you();if(!y)return;if(G.ui.view==='ext'&&!ext.drag
    save();render()}}
  if(y.battle){if(roundLeft===null)roundLeft=45;roundLeft-=dt;if(roundLeft<=0){roundLeft=null;doCommit(true)}}else roundLeft=null;
  updHud()}
-function doCommit(auto){if(G.over)return;const h0=you().hull;if(auto)log(`Round timer ran out — orders committed as they stood.`);advance();sfx('commit');if(you().hull<h0)sfx('hit');roundLeft=null;save();render()}
+function doCommit(auto){if(G.over)return;if(window.ONLINE){netCommit(auto);return}const h0=you().hull;if(auto)log(`Round timer ran out — orders committed as they stood.`);advance();sfx('commit');if(you().hull<h0)sfx('hit');roundLeft=null;save();render()}
 
 /* ---------- audio ---------- */
 let AU=null,muted=false;
@@ -134,7 +131,7 @@ function rRooms(){const el=$('#rooms');if(el)el.innerHTML=Object.entries(ROOMS).
 function rHud(){const y=you(),S=$('#hud');if(!S)return;
  S.innerHTML=`<div><div>${y.battle?'In battle':'Order'}: <span class="gd">${esc(y.battle?'stance '+((G.border||{}).stance||'hold'):orderText())}</span></div>
  <div class="muted" style="font-size:13px;margin-top:4px">Reactor heat <span id="heatv"></span></div><div class="heat"><i id="heatb"></i></div>
- <div id="btimer" class="em" style="margin-top:4px"></div><div id="alert"></div></div>
+ <div id="btimer" class="em" style="margin-top:4px"></div><div id="alert"></div>${window.ONLINE?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(waitText())}</div>${netErr?`<div class="rd" style="font-size:13px">${esc(netErr)}</div>`:''}`:''}</div>
  <div><button class="key big" data-act="commit">${G.over?'SEASON OVER':y.battle?'COMMIT ROUND ▸':'COMMIT ▸ TICK '+(G.tick+1)}</button></div>`;updHud()}
 function updHud(){const y=you(),hb=$('#heatb');if(!hb)return;const col=G.heat>=80?'var(--red)':G.heat>=60?'var(--ember)':'var(--cyan)';hb.style.width=G.heat+'%';hb.style.background=col;
  const nd=$('#needle');if(nd)nd.style.transform=`rotate(${-90+G.heat*1.8}deg)`;const hn=$('#heatn');if(hn)hn.textContent=Math.round(G.heat);
@@ -186,14 +183,10 @@ function rBunk(){const el=$('#bunk');if(!el)return;homeInit();const rum=G.feed.f
  <div class="row" style="margin-top:10px;min-height:44px">${sel?`<span class="dymo">${esc(IT(sel.t).n)}${sel.label?' · '+esc(sel.label):''}</span><button class="key sm" data-act="hstore">PUT BACK IN CRATE</button>`:'<span class="hwnote" style="margin:0">Click things to poke them. Drag them to move them.</span>'}</div>
  <div class="plate" style="margin-top:10px">The crate · ${G.home.inv.length}</div><div class="row">${inv||'<span class="hwnote">Empty. Station trinket stalls sell more.</span>'}</div>
  <p class="hwnote">Pick something, then click in the room where it goes. Things settle onto the floor, bed, table or shelf; posters and plates go on the wall; lights and the disco ball hang from the ceiling.</p>
- <div class="paper" style="margin-top:12px"><h3>Logbook of the KITE</h3>${G.chron.length?G.chron.map(c=>`<p>${esc(c)}</p>`).join(''):'<p class="faint">Nothing worth writing down yet.</p>'}
+ <div class="paper" style="margin-top:12px"><h3>Logbook of the ${esc(you().name)}</h3>${G.chron.length?G.chron.map(c=>`<p>${esc(c)}</p>`).join(''):'<p class="faint">Nothing worth writing down yet.</p>'}
  <h3>Overheard</h3>${rum.length?rum.map(f=>`<p>Tick ${f.t}: ${esc(f.text.replace(/^Rumour: /,''))}</p>`).join(''):'<p class="faint">Dock somewhere and listen at the bar.</p>'}</div>`;
  const cv=$('#home');cv.onpointerdown=homeDown;cv.onpointermove=homeMove;cv.onpointerup=homeUp;drawHome()}
 /* ---------- exterior ---------- */
-const HULLS={Stock:'#a2b9c1',Bone:'#c9c0a4',Slate:'#7d8794',Rust:'#a0563a',Teal:'#3f8f8f',Plum:'#6e4a78'},ACCS={Stock:'#46918f',Ember:'#ff8a3d',Cyan:'#79d6e3',Gold:'#ffd27a',Red:'#d9443a',White:'#f2efe6'};
-const ext={yaw:-.7,pitch:.42,drag:null};
-const hex2=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-function mix(a,b,t){t=clamp(t,0,1);const A=hex2(a),B=hex2(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 function faceN(p,c){const u=p[1].map((v,i)=>v-p[0][i]),w=p[2].map((v,i)=>v-p[1][i]);let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];const l=Math.hypot(...n)||1;n=n.map(v=>v/l);
  const fc=[0,1,2].map(i=>p.reduce((a,q)=>a+q[i],0)/p.length);if((fc[0]-c[0])*n[0]+(fc[1]-c[1])*n[1]+(fc[2]-c[2])*n[2]<0)n=n.map(v=>-v);return n}
 function box(f,x0,x1,z0,z1,h,col,tag,yb=0){const y0=yb-h/2,y1=yb+h/2,P=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],c=[(x0+x1)/2,yb,(z0+z1)/2];

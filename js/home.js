@@ -8,7 +8,7 @@ const ITEMS={duck:{n:'Rubber duck',k:'small',p:8,c:'#ffd43b',snd:'squeak'},mug:{
 const SHOP={hst:['bobble','regs','clock','fish'],hpl:['plant','gnome','pizza','cat'],vho:['rock','lava','chicken','lights'],clh:['lantern','lights','disco'],cas:['plant','cat','poster']};
 const SURF=[{y:.9,a:0,b:1},{y:.665,a:.05,b:.36},{y:.625,a:.64,b:.86},{y:.385,a:.38,b:.62}];
 function homeInit(){if(!G.home)G.home={v:3,items:[{id:'h0',t:'rug',x:.6,y:.84},{id:'h1',t:'plant',x:.6,y:.53}],inv:[{t:'duck'},{t:'mug'}],party:false,lava:true};if(!G.livery)G.livery={hull:HULLS.Stock,acc:ACCS.Stock};modInit();applyMods();if(!G.ui.view)G.ui.view='int'}
-function keepsake(t,label,msg){G.home.inv.push({t,label});log(`Keepsake: ${msg} It's in the crate in your bunk room.`);chron(msg)}
+function keepsake(t,label,msg){keepsakeFor(CUR,t,label,msg)}
 function snapItem(k,x,y){if(cabOK)return cabSnap(k,x,y);x=clamp(x,.05,.95);if(k==='wall')return[x,clamp(y,.16,.72)];if(k==='ceil')return[x,.065];if(k==='flat')return[x,.935];
  const c=SURF.filter(s=>x>=s.a&&x<=s.b&&s.y>=y-.06).sort((a,b)=>a.y-b.y);return[x,(c[0]||SURF[0]).y]}
 function itemCenter(it,W,H){const s=cabOK?cabScale(it,H):H/10,k=IT(it.t).k,X=it.x*W,Y=it.y*H;return k==='wall'?[X,Y]:k==='ceil'?[X,Y+s*1.1]:k==='flat'?[X,Y]:[X,Y-s*.5]}

@@ -12,6 +12,8 @@ const HELP=`<h2>How to play slice 1</h2>
 <button data-act="close">Back to the cockpit</button>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,y=you();
  if(a==='help')return overlay(HELP);if(a==='close')return closeOv();
+ if(ACTS.includes(a)){runAct(a,{...b.dataset});if(a==='fit')sfx('clunk');if(a==='unfit')sfx('relay');if(a==='livery')sfx('switch');if(b.classList.contains('key'))sfx('key');return}
+ if(a==='new'&&window.ONLINE)return overlay(`<h2>Shared galaxy</h2><p>This season is shared with the other players, so only the server can start a new one.</p><button data-act="close">Back</button>`);
  if(a==='new')return overlay(`<h2>Start a new season?</h2><p>This clears the current game in this browser.</p><div class="row"><button data-act="newyes">Yes, new season</button><button data-act="close">Keep playing</button></div>`);
  if(a==='newyes'){closeOv();newGame();render();return}
  if(a==='tab')G.ui.tab=b.dataset.v;
@@ -21,7 +23,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  if(a==='room'){goRoom(b.dataset.v);rRooms();return}
  if(a==='reset'){const k=b.dataset.v;if(!G.brk[k]&&!resetting&&G.ui.room==='reactor'){resetting={k,t:0};sfx('relay')}}
  if(a==='vent'&&!y.docked&&!y.vent){covers.vent=false;ventT=performance.now()/1000;G.heat=Math.max(0,G.heat-60);y.vent=true;sfx('vent');log(`Coolant vented. The plume will show on every scope in the system next tick.`)}
- if(a==='dump'&&cargoN(y)&&!y.docked){G.wrecks.push({id:'w'+(G.nid++),sys:y.sys,x:y.x,y:y.y,cargo:{...y.cargo},ttl:40,name:'Cargo dumped by KITE'});y.cargo={};y.paid={};log(`Hold dumped into space.`)}
  if(a==='mute'){muted=!muted;if(AU){muted?AU.c.suspend():AU.c.resume()}else if(!muted)audioInit();b.textContent=muted?'Sound off':'Sound on'}
  if(a==='order'&&zoomK)closeOv();
  if(a==='order'){const t=b.dataset.t,v=b.dataset.v;G.order=t==='jump'?{type:t,to:v}:t==='attack'?{type:t,target:v}:t==='salvage'?{type:t,wreck:v}:{type:t,loc:v};if(t==='wait'||t==='hold')G.order={type:t}}
@@ -29,24 +30,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  if(a==='stance'&&G.border){G.border.stance=b.dataset.v;sfx('clunk')}
  if(a==='missile'&&G.border){G.border.missile=!G.border.missile;sfx('switch')}
  if(a==='jett'&&G.border)G.border.jettison=!G.border.jettison;
- if(a==='buy')buy(b.dataset.g,+b.dataset.n);
- if(a==='sell')sell(b.dataset.g,+b.dataset.n);
- if(a==='accept'){const m=G.missions.find(m=>m.id===b.dataset.id);if(m&&y.missions.length<2){m.accepted=true;y.missions.push(m.id);log(`Accepted contract: ${m.qty}t ${GOODS[m.good].n} to ${LOC[m.loc].name} by tick ${m.due}.`)}}
- if(a==='repair'){const c=(y.maxHull-y.hull)*10;if(G.credits>=c){G.credits-=c;y.hull=y.maxHull;log(`Hull repaired for ${c}cr.`)}}
- if(a==='rearm'){const c=(3-y.missiles)*35;if(G.credits>=c){G.credits-=c;y.missiles=3;log(`Missiles restocked for ${c}cr.`)}}
- if(a==='donate'&&G.credits>=100){G.credits-=100;if(!G.home.lamp){G.home.lamp=1;keepsake('lantern','Gift of the House','The Lamplighters gave you a lantern for your gift.')}G.bonus+=1.2;G.rep.lamp+=1;feed('lamp',`KITE gives 100cr to the work. The House buys back a little light: Orrin now burns at ${Math.round(light())}%.`)}
- if(a==='clear'){const c=Math.round(G.bounty.haldane*1.2);if(G.credits>=c){G.credits-=c;G.bounty.haldane=0;feed('vey',`Your Haldane record has gone missing. Nobody here knows how. ${c}cr, thanks.`)}}
  if(a==='commit'){doCommit();return}
  if(a==='cover'){cover(b.dataset.v)}
- if(a==='fit'){const m=b.dataset.v,sl=b.dataset.s,d=MODS[m];if(y.docked&&!G.mods[sl]&&!hasMod(m)&&G.credits>=d.p&&d.slots.includes(sl)){G.credits-=d.p;G.mods[sl]=m;applyMods();sfx('clunk');log(`${d.n} fitted to the ${SLOTS[sl].toLowerCase()} hardpoint.`);chron(`Fitted ${d.n.toLowerCase()}.`)}}
- if(a==='unfit'){const sl=b.dataset.s,m=G.mods[sl];if(m&&y.docked){if(m==='pods'&&cargoN(y)>16){log(`Empty the pods first: you are carrying more than the main hold takes.`)}else{G.mods[sl]=null;G.credits+=Math.floor(MODS[m].p/2);applyMods();sfx('relay');log(`${MODS[m].n} removed and sold back.`)}}}
  if(a==='shipview'){G.ui.view=b.dataset.v}
- if(a==='livery'){G.livery[b.dataset.k]=b.dataset.v;sfx('switch')}
- if(a==='trinket'){const t=b.dataset.v,c=ITEMS[t].p;if(G.credits>=c){G.credits-=c;G.home.inv.push({t});log(`Bought a ${ITEMS[t].n.toLowerCase()}. It's in the crate in your bunk room.`)}}
  if(a==='hplace2'){G.ui.place=+b.dataset.v;closeOv()}
  if(a==='hplace'){const i=+b.dataset.v;G.ui.place=G.ui.place===i?null:i}
  if(a==='hstore'){const it=G.home.items.find(i=>i.id===G.ui.hsel);if(it){G.home.items=G.home.items.filter(i=>i!==it);G.home.inv.push({t:it.t,label:it.label});if(IT(it.t).tog==='party')G.home.party=false;G.ui.hsel=null}}
- if(a==='thandle'){if(!tHandle){tHandle=true;sfx('switch');setTimeout(()=>{tHandle=false;render()},5000)}else{tHandle=false;if(y.battle&&G.border){G.border.jettison=true;sfx('clunk');log(`Cargo release armed — the hold goes out when the round resolves.`)}else if(cargoN(y)&&!y.docked){G.wrecks.push({id:'w'+(G.nid++),sys:y.sys,x:y.x,y:y.y,cargo:{...y.cargo},ttl:40,name:'Cargo dumped by KITE'});y.cargo={};y.paid={};sfx('vent');log(`Release handle pulled. The hold empties into space.`)}}}
+ if(a==='thandle'){if(!tHandle){tHandle=true;sfx('switch');setTimeout(()=>{tHandle=false;render()},5000)}else{tHandle=false;if(y.battle&&G.border){G.border.jettison=true;sfx('clunk');log(`Cargo release armed — the hold goes out when the round resolves.`)}else if(cargoN(y)&&!y.docked){sfx('vent');runAct('dump',{})}}}
  if(b.classList.contains('key')||b.closest('.slot3'))sfx('key');
  save();render()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('select,button')&&!G.over&&!$('#ov').classList.contains('show'))doCommit()});
@@ -55,11 +45,12 @@ function beep(){sfx('commit')}
 function oldBeep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=you().battle?180:440;g.gain.setValueAtTime(.04,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.12);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.13)}catch(e){}}
 new ResizeObserver(()=>{if(G&&G.ui.tab==='nav')drawNav();drawShip()}).observe(document.body);
 
-if(!load())newGame();
+function boot(){
 if(!G.ui)G.ui={tab:'station',sel:null,ping:false};
 if(G.heat===undefined)G.heat=20;if(!G.brk)G.brk={eng:true,shd:true,wpn:true,sns:true};G.brkPrev=G.brkPrev||{};if(!ROOMS[G.ui.room])G.ui.room='bridge';
 {const rc=ROOMS[G.ui.room].c;walk.x=rc[0];walk.y=rc[1]}
 homeInit();$('#ship').onclick=shipClick;
 {const cv=$('#ship');cv.addEventListener('pointerdown',e=>{if(G.ui.view!=='ext')return;ext.drag={x:e.clientX,y:e.clientY,yaw:ext.yaw,pitch:ext.pitch};try{cv.setPointerCapture(e.pointerId)}catch(_){}});cv.addEventListener('pointermove',e=>{if(!ext.drag)return;ext.yaw=ext.drag.yaw+(e.clientX-ext.drag.x)*.01;ext.pitch=clamp(ext.drag.pitch+(e.clientY-ext.drag.y)*.01,-1.2,1.2)});cv.addEventListener('pointerup',()=>{ext.drag=null})}
-render();requestAnimationFrame(frame);
+render();requestAnimationFrame(frame)}
+if(window.ONLINE){netStart()}else{if(!load())newGame();boot()}
 window.__orrin={get G(){return G},advance,newGame,render,setStill:v=>{still=v;drawShip();drawView(0);if(!v)requestAnimationFrame(frame)},scan,goRoom,walk,trip,doCommit};

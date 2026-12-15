@@ -36,7 +36,7 @@ function drawCabin(x,W,H,tt){const y=you(),u=y.p.eng+y.p.shd+y.p.wpn+y.p.sns,dar
  if(G.ui.place!=null){x.fillStyle='rgba(255,210,122,.07)';x.fillRect(0,0,W,H);x.fillStyle='#ffd27a';x.font='18px VT323';x.fillText('Click where it goes',10,H-10)}
  if(G.ui.hot){const h=HOT.find(q=>q.n===G.ui.hot);if(h){x.strokeStyle='#ffd27a';x.setLineDash([5,4]);x.strokeRect(W*h.a,H*h.c,W*(h.b-h.a),H*(h.d-h.c));x.setLineDash([]);x.fillStyle='#ffd27a';x.font='18px VT323';x.fillText(h.n.toUpperCase(),W*h.a,H*h.c-6)}}}
 function crateOverlay(){overlay(`<h2>Your crate</h2>${G.home.inv.length?`<div class="row">${G.home.inv.map((e,i)=>`<button class="key sm" data-act="hplace2" data-v="${i}">${esc(IT(e.t).n)}${e.label&&e.t==='plate'?' · '+esc(e.label):''}</button>`).join('')}</div><p class="muted">Pick something, then click in the cabin where it goes.</p>`:'<p class="muted">Empty. Station trinket stalls sell more.</p>'}<button data-act="close">Close</button>`)}
-function logOverlay(){const rum=G.feed.filter(f=>/^Rumour:/.test(f.text)).slice(0,5);overlay(`<div class="paper"><h3>Logbook of the KITE</h3>${G.chron.length?G.chron.map(c=>`<p>${esc(c)}</p>`).join(''):'<p class="faint">Nothing worth writing down yet.</p>'}<h3>Overheard</h3>${rum.length?rum.map(f=>`<p>Tick ${f.t}: ${esc(f.text.replace(/^Rumour: /,''))}</p>`).join(''):'<p class="faint">Dock somewhere and listen at the bar.</p>'}</div><button data-act="close" style="margin-top:10px">Close</button>`)}
+function logOverlay(){const rum=G.feed.filter(f=>/^Rumour:/.test(f.text)).slice(0,5);overlay(`<div class="paper"><h3>Logbook of the ${esc(you().name)}</h3>${G.chron.length?G.chron.map(c=>`<p>${esc(c)}</p>`).join(''):'<p class="faint">Nothing worth writing down yet.</p>'}<h3>Overheard</h3>${rum.length?rum.map(f=>`<p>Tick ${f.t}: ${esc(f.text.replace(/^Rumour: /,''))}</p>`).join(''):'<p class="faint">Dock somewhere and listen at the bar.</p>'}</div><button data-act="close" style="margin-top:10px">Close</button>`)}
 
 /* ---------- painted bridge ---------- */
 const BRG=new Image();let brgOK=false,brgMask=null;
@@ -201,7 +201,7 @@ function rZoom(){if(!zoomK)return;const y=you(),b=$('#ovb');
    <h2 style="margin-top:12px">OWN EMISSIONS</h2><p>SIGNATURE ${sigNext()} · SENSOR POWER ${y.p.sns}<br>${G.ui.ping?'<span class="cy">PING ARMED FOR NEXT TICK</span>':'PING READY'}</p></div></div>
    <h2 style="margin-top:12px">CONTACTS</h2>${list}</div><div class="row" style="margin-top:12px"><button class="key" data-act="ping" ${y.docked?'disabled':''}>${G.ui.ping?'DISARM PING':'ARM PING'}</button><button class="key" data-act="close">BACK TO THE ROOM</button></div>`}
  if(zoomK==='manifest'){const rows=Object.entries(y.cargo).map(([g,n])=>`<tr><td><span style="display:inline-block;width:12px;height:12px;background:${GC[g]};margin-right:8px"></span>${GOODS[g].n.toUpperCase()}</td><td>${n}T</td><td>${y.paid&&y.paid[g]?Math.round(y.paid[g]/n)+'CR/T':'—'}</td></tr>`).join('');
-  const ms=G.missions.filter(m=>m.accepted).map(m=>`<p>CONTRACT: ${m.qty}T ${GOODS[m.good].n.toUpperCase()} → ${LOC[m.loc].name.toUpperCase()} BY T${m.due} (${m.done}/${m.qty})</p>`).join('');
+  const ms=G.missions.filter(m=>m.accepted&&(!m.by||m.by==='you')).map(m=>`<p>CONTRACT: ${m.qty}T ${GOODS[m.good].n.toUpperCase()} → ${LOC[m.loc].name.toUpperCase()} BY T${m.due} (${m.done}/${m.qty})</p>`).join('');
   b.innerHTML=`<div class="crt" style="font-size:22px"><h2>CARGO MANIFEST · ${cargoN(y)}/${y.cap}T</h2><table><thead><tr><th>GOOD</th><th>HELD</th><th>PAID</th></tr></thead><tbody>${rows||'<tr><td colspan="3">HOLD EMPTY.</td></tr>'}</tbody></table>${ms?'<h2 style="margin-top:12px">CONTRACTS</h2>'+ms:''}</div><div class="row" style="margin-top:12px"><button class="key" data-act="close">BACK TO THE ROOM</button></div>`}}
 
 /* ---------- painted cargo bay ---------- */
@@ -240,7 +240,7 @@ function cDown(e){audioInit();const[X,Y]=bxy(e),h=cargoHit(X,Y);if(!h)return;con
  if(h.t==='h'){const can=cargoN(y)&&(y.battle||!y.docked);if(!can){sfx('switch');return}
   if(!tHandle){tHandle=true;sfx('switch');setTimeout(()=>{tHandle=false;render()},5000)}
   else{tHandle=false;if(y.battle&&G.border){G.border.jettison=true;sfx('clunk');log(`Cargo release armed — the hold goes out when the round resolves.`)}
-   else{dumpAnim={t:performance.now()/1000,l:crateList()};G.wrecks.push({id:'w'+(G.nid++),sys:y.sys,x:y.x,y:y.y,cargo:{...y.cargo},ttl:40,name:'Cargo dumped by KITE'});y.cargo={};y.paid={};sfx('vent');log(`Release handle pulled. The hold empties into space.`)}}
+   else{dumpAnim={t:performance.now()/1000,l:crateList()};sfx('vent');runAct('dump',{})}}
   save();render()}}
 function cMove(e){const[X,Y,px,py]=bxy(e),h=cargoHit(X,Y);chov=h?{n:h.n,x:px,y:py}:null;e.currentTarget.style.cursor=h&&h.t!=='i'?'pointer':'default'}
 function drawCargoCv(){const cv=$('#cargocv');if(!cv)return;const W=cv.clientWidth||600,dp=window.devicePixelRatio||1;if(cv.width!==Math.round(W*dp)){cv.width=Math.round(W*dp);cv.height=Math.round(W*dp);cv.style.height=W+'px'}

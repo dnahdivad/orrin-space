@@ -1,4 +1,8 @@
 /* ---------- modules & pixel exterior ---------- */
+const HULLS={Stock:'#a2b9c1',Bone:'#c9c0a4',Slate:'#7d8794',Rust:'#a0563a',Teal:'#3f8f8f',Plum:'#6e4a78'},ACCS={Stock:'#46918f',Ember:'#ff8a3d',Cyan:'#79d6e3',Gold:'#ffd27a',Red:'#d9443a',White:'#f2efe6'};
+const ext={yaw:-.7,pitch:.42,drag:null};
+const hex2=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function mix(a,b,t){t=clamp(t,0,1);const A=hex2(a),B=hex2(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 const MODS={pods:{n:'Cargo pods',p:250,slots:['flank','belly'],d:'+8t hold · slower · +1 signature · anyone who IDs you sees you are laden'},
  fins:{n:'Radiator fins',p:200,slots:['top1','top2'],d:'Heat bleeds off much faster · easier to hit at long range'},
  armour:{n:'Armour plating',p:300,slots:['flank'],d:'+5 hull · slower'},
@@ -8,7 +12,7 @@ const MODS={pods:{n:'Cargo pods',p:250,slots:['flank','belly'],d:'+8t hold · sl
  scoop:{n:'Light scoop',p:220,slots:['nose'],d:'Jump drive charges faster in dim systems'}};
 const SLOTS={top1:'Dorsal aft',top2:'Dorsal fore',flank:'Flank',belly:'Belly',stern:'Stern',nose:'Nose'};
 const YARD={hst:['armour','turret','mast'],vho:['pods','fins','turret'],clh:['scoop','baffles','fins']};
-const hasMod=m=>!!G.mods&&Object.values(G.mods).includes(m);
+const hasMod=m=>hasModOf(CUR,m);
 function modInit(){if(!G.mods)G.mods={top1:null,top2:null,flank:null,belly:null,stern:null,nose:null}}
 function applyMods(){const y=you();y.cap=16+(hasMod('pods')?8:0);const mh=14+(hasMod('armour')?5:0);if(y.maxHull!==mh){const d=mh-y.maxHull;y.maxHull=mh;y.hull=clamp(y.hull+Math.max(0,d),0,mh)}if(hasMod('baffles')&&y.p.eng>4)y.p.eng=4}
 const HULL=new Image();let hullOK=false,hullData=null,hullCv=null,hullKey='';
@@ -49,7 +53,7 @@ function drawExterior(x,W,H,tt){const y=you();const sp=y.docked?0:4+y.p.eng*6;
  if(G.home&&G.home.party){x.fillStyle=`hsla(${(tt*120)%360},90%,60%,.5)`;x.fillRect(X0+98*u,Y0+58*u,7*u,7*u)}
  if(Object.values(G.brk).some(v=>!v)&&Math.sin(tt*6)>0){x.fillStyle='rgba(255,60,40,.25)';x.fillRect(X0+11*u,Y0+36*u,108*u,58*u)}
  const fit=Object.values(G.mods).filter(Boolean).map(m=>MODS[m].n.toLowerCase());
- x.fillStyle='#ebe5d3';x.font='15px "Share Tech Mono",monospace';x.fillText(`KITE · Tern-class${fit.length?' · '+fit.join(', '):' · stock hull'}`,12,H-14)}
+ x.fillStyle='#ebe5d3';x.font='15px "Share Tech Mono",monospace';x.fillText(`${you().name} · Tern-class${fit.length?' · '+fit.join(', '):' · stock hull'}`,12,H-14)}
 function rYard(id){const y=you(),list=YARD[id];if(!list)return'';const free=s=>!G.mods[s];
  const offer=list.map(m=>{const d=MODS[m],own=hasMod(m),slots=d.slots.filter(free);return`<div class="card"><b>${d.n.toUpperCase()}</b> · ${d.p}CR<br><small>${esc(d.d)}</small><div class="row" style="margin-top:6px">${own?'<span class="muted">FITTED</span>':slots.length?slots.map(s=>`<button data-act="fit" data-v="${m}" data-s="${s}" ${G.credits>=d.p?'':'disabled'}>FIT · ${SLOTS[s].toUpperCase()}</button>`).join(''):'<span class="muted">NO FREE HARDPOINT</span>'}</div></div>`}).join('');
  const fitted=Object.entries(G.mods).filter(([s,m])=>m).map(([s,m])=>`<div class="row" style="justify-content:space-between;margin:4px 0"><span>${SLOTS[s].toUpperCase()}: ${MODS[m].n.toUpperCase()}</span><button data-act="unfit" data-s="${s}">REMOVE · +${Math.floor(MODS[m].p/2)}CR</button></div>`).join('');

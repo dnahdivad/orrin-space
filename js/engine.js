@@ -26,9 +26,24 @@ const NAMES={Shrike:['Mag Ruin','Black Tally','Saint Nobody',"Rook's Wager",'Low
 const VOICE={haldane:['HALDANE AUTHORITY','vh'],vey:['VEY CO-OP WIRE','vv'],lamp:['LAMP HOUSE','vl'],ship:['SHIP','vs']};
 const RN={L:'LONG',M:'MEDIUM',C:'CLOSE'},NEED={L:10,M:8,C:6},DMG={L:1,M:2,C:3};
 
-let G;
+
+/* ---------- state and players ----------
+   Single-player (local): one ship 'you'; per-player fields live on G itself.
+   Multiplayer (server): G.players[pid] holds per-player fields; withPlayer(pid,fn)
+   swaps them onto G while fn runs, so the same code serves both. */
+let G,CUR='you';
+const PF=['credits','order','border','charge','heat','brk','brkPrev','contacts','rep','bounty','stats','home','mods','livery','chron','lastRound','ui','feed'];
+const PN={eng:'Engines',shd:'Shields',wpn:'Weapons',sns:'Sensors'};
 const ship=id=>G.ships.find(s=>s.id===id);
-const you=()=>ship('you');
+const you=()=>ship(CUR);
+const isP=s=>!!s&&s.fac==='player';
+const PL=id=>(!G.players||id===CUR)?G:G.players[id];
+const pids=()=>G.players?Object.keys(G.players):['you'];
+function withPlayer(pid,fn){
+ if(!G.players){const prev=CUR;CUR=pid;try{return fn()}finally{CUR=prev}}
+ const prev=CUR,P=G.players[pid];CUR=pid;for(const f of PF)G[f]=P[f];
+ try{return fn()}finally{for(const f of PF){P[f]=G[f];delete G[f]}CUR=prev}}
+const hasModOf=(id,m)=>{const P=PL(id);return !!P&&!!P.mods&&Object.values(P.mods).includes(m)};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const cargoN=s=>Object.values(s.cargo).reduce((a,b)=>a+b,0);
 const light=()=>Math.min(100,100-0.6*G.tick+G.bonus);
@@ -37,16 +52,22 @@ const laneOpen=(a,b)=>{const l=LANES.find(l=>laneKey(l.a,l.b)===laneKey(a,b));re
 const neigh=s=>LANES.filter(l=>l.a===s||l.b===s).map(l=>l.a===s?l.b:l.a);
 const jumpLoc=s=>SYS[s].locs.find(l=>l.type==='jump');
 const inBelt=t=>SYS[t.sys].locs.some(l=>l.type==='belt'&&dist(l,t)<14);
-const speed=s=>s.id==='you'&&G.mods?Math.max(4,8+s.p.eng*7-(hasMod('pods')?3:0)-(hasMod('armour')?3:0)):8+s.p.eng*7;
-const sigOf=s=>s.docked?0:1+s.p.eng+s.p.shd+s.p.wpn+s.p.sns+(s.mining?3:0)+(s.ping?4:0)+(s.battle?4:0)+(s.id==='you'?(G.heat>=60?2:0)+(s.vent?5:0)+(G.mods?(hasMod('pods')?1:0)+(hasMod('mast')?1:0)-(hasMod('baffles')&&s.p.eng+s.p.shd+s.p.wpn+s.p.sns<=2?2:0):0):0);
+const speed=s=>isP(s)?Math.max(4,8+s.p.eng*7-(hasModOf(s.id,'pods')?3:0)-(hasModOf(s.id,'armour')?3:0)):8+s.p.eng*7;
+function sigOf(s){if(s.docked)return 0;const pw=s.p.eng+s.p.shd+s.p.wpn+s.p.sns;let v=1+pw+(s.mining?3:0)+(s.ping?4:0)+(s.battle?4:0);
+ if(isP(s)){const P=PL(s.id)||{};v+=(P.heat>=60?2:0)+(s.vent?5:0)+(hasModOf(s.id,'pods')?1:0)+(hasModOf(s.id,'mast')?1:0)-(hasModOf(s.id,'baffles')&&pw<=2?2:0)}return Math.max(1,v)}
 function detect(o,t){if(t.docked||o.sys!==t.sys)return 0;if(o.battle&&o.battle===t.battle)return 2;
- const v=30+(o.p.sns+(o.id==='you'&&G.mods&&hasMod('mast')?1:0))*8+(o.ping?24:0)+(t.sig||1)*7-dist(o,t)*0.6-(inBelt(t)?22:0);return v>=45?2:v>=25?1:0}
+ const v=30+(o.p.sns+(isP(o)&&hasModOf(o.id,'mast')?1:0))*8+(o.ping?24:0)+(t.sig||1)*7-dist(o,t)*0.6-(inBelt(t)?22:0);return v>=45?2:v>=25?1:0}
 function price(id,g){return GOODS[g].base*LOC[id].mkt[g]*Math.sqrt(100/Math.max(G.markets[id][g],8))}
 const buyP=(id,g)=>Math.ceil(price(id,g)),sellP=(id,g)=>Math.floor(price(id,g)*0.9);
 
-function feed(fac,text){G.feed.unshift({t:G.tick,fac,text});G.feed.length=Math.min(G.feed.length,140)}
-const log=t=>feed('ship',t);
-const chron=t=>G.chron.push(`Tick ${G.tick}: ${t}`);
+function pushFeed(pid,e){const P=PL(pid);if(!P)return;P.feed=P.feed||[];P.feed.unshift(e);if(P.feed.length>140)P.feed.length=140}
+function feed(fac,text){const e={t:G.tick,fac,text};if(fac==='ship'){pushFeed(CUR,e);return}for(const pid of pids())pushFeed(pid,{...e})}
+function feedMe(fac,text){pushFeed(CUR,{t:G.tick,fac,text})}
+const logP=(pid,t)=>pushFeed(pid,{t:G.tick,fac:'ship',text:t});
+const log=t=>logP(CUR,t);
+function chronP(pid,t){const P=PL(pid);if(!P)return;(P.chron=P.chron||[]).push(`Tick ${G.tick}: ${t}`)}
+const chron=t=>chronP(CUR,t);
+function keepsakeFor(pid,t,label,msg){const P=PL(pid);if(!P||!P.home)return;P.home.inv.push({t,label});logP(pid,`Keepsake: ${msg} It's in the crate in your bunk room.`);chronP(pid,msg)}
 
 function spawn(cls,fac,sys,x,y,extra){const c=CLS[cls];
  const used=G.ships.map(s=>s.name);const nm=(NAMES[cls].filter(n=>!used.includes(n)));
@@ -62,7 +83,7 @@ function spawnMule(sys){const src=pick(neigh(sys).filter(n=>laneOpen(sys,n)));if
  const mk=SYS[sys].locs.filter(l=>l.mkt),dest=pick(mk),j=jumpLoc(sys);
  spawn('Mule',SYS[sys].fac,sys,j.x+R()*6,j.y+R()*6,{cargo:{[good]:12+Math.floor(R()*8)},order:{type:'deliver',loc:dest.id,from:src},p:{eng:3,shd:1,wpn:0,sns:1}})}
 
-function newGame(){
+function newGame(){CUR='you';
  G={v:1,tick:0,bonus:0,credits:400,charge:0,ships:[],battles:[],wrecks:[],feed:[],chron:[],missions:[],rep:{haldane:0,vey:0,lamp:0},bounty:{haldane:0,vey:0,lamp:0},markets:{},closed:{},warned:{},lastDecile:9,nid:1,over:false,order:{type:'wait'},border:null,contacts:[],lastRound:null,heat:20,brk:{eng:true,shd:true,wpn:true,sns:true},brkPrev:{},ui:{tab:'station',sel:null,ping:false,room:'bridge'},stats:{kills:0,trades:0,profit:0,deaths:0}};
  for(const id in LOC)if(LOC[id].mkt)G.markets[id]={food:100,ore:100,mach:100,meds:100};
  const h=LOC.hst;
@@ -78,25 +99,33 @@ function newGame(){
  homeInit();scan();save();
  if(typeof walk!=='undefined'){const rc=[11,3];walk.x=rc[0];walk.y=rc[1];walk.path=[]}
 }
+/* Server: build a shared galaxy for several players, e.g. [{id:'dave',name:'KITE'},{id:'dan',name:'MOTH'}]. */
+function newWorld(list){newGame();
+ const tmpl={};for(const f of PF)tmpl[f]=JSON.parse(JSON.stringify(G[f]===undefined?null:G[f]));
+ const base=ship('you');G.ships=G.ships.filter(s=>s!==base);G.players={};
+ for(const p of list){const s=JSON.parse(JSON.stringify(base));s.id=p.id;s.name=p.name;G.ships.push(s);
+  const P=JSON.parse(JSON.stringify(tmpl));P.feed=P.feed.map(e=>({...e,text:e.text.replace(/KITE/g,p.name)}));P.ui={tab:'station',sel:null,ping:false,room:'bridge'};P.chron=[];G.players[p.id]=P}
+ for(const f of PF)delete G[f];CUR=null;G.commits={};G.bcommits={};G.rev=1;
+ for(const s of G.ships)s.sig=sigOf(s)}
 
 /* ---------- combat ---------- */
 function wants(s,t){if(!s||!t||s===t)return false;
- if(s.cls==='Mule')return false;if(s.id==='you')return true;
- if(s.cls==='Shrike')return t.cls==='Mule'||t.id==='you';
- if(s.cls==='Warden')return t.fac==='pirate'||(t.id==='you'&&G.bounty.haldane>0);return false}
+ if(s.cls==='Mule')return false;if(isP(s))return true;
+ if(s.cls==='Shrike')return t.cls==='Mule'||isP(t);
+ if(s.cls==='Warden')return t.fac==='pirate'||(isP(t)&&PL(t.id).bounty.haldane>0);return false}
+function setBattleFor(pid,target,msg){const P=PL(pid);P.border={stance:'hold',target,missile:false,jettison:false};if(P.ui)P.ui.tab='battle';logP(pid,msg)}
 function engage(att,tgt,amb){
  if(tgt.battle){joinBattle(att,G.battles.find(b=>b.id===tgt.battle),tgt.id);return}
  const ambush=amb===undefined?detect(tgt,att)<2:amb;
- const b={id:'b'+(G.nid++),sys:att.sys,x:tgt.x,y:tgt.y,range:ambush?'M':'L',round:0,parts:[{id:att.id,target:tgt.id,arriving:false},{id:tgt.id,target:att.id,arriving:false}],log:[],reveal:{},crime:false};
+ const b={id:'b'+(G.nid++),sys:att.sys,x:tgt.x,y:tgt.y,range:ambush?'M':'L',round:0,parts:[{id:att.id,target:tgt.id,arriving:false},{id:tgt.id,target:att.id,arriving:false}],log:[],reveal:{},crimes:{}};
  G.battles.push(b);att.battle=tgt.battle=b.id;
- if(att.id==='you'){G.border={stance:'hold',target:tgt.id,missile:false,jettison:false};G.ui.tab='battle';log(`You engage the ${CLS[tgt.cls].d} ${tgt.name} at ${RN[b.range]} range${ambush?' — they never saw you coming':''}.`);if(tgt.fac!=='pirate')crime(b,tgt)}
- if(tgt.id==='you'){G.border={stance:'hold',target:att.id,missile:false,jettison:false};G.ui.tab='battle';log(`${ambush?'AMBUSH! ':''}${CLS[att.cls].d} ${att.name} engages you at ${RN[b.range]} range. Set your battle orders.`)}
-}
+ if(isP(att)){setBattleFor(att.id,tgt.id,`You engage the ${CLS[tgt.cls].d} ${tgt.name} at ${RN[b.range]} range${ambush?' — they never saw you coming':''}.`);if(tgt.fac!=='pirate')crime(b,tgt,att)}
+ if(isP(tgt))setBattleFor(tgt.id,att.id,`${ambush?'AMBUSH! ':''}${CLS[att.cls].d} ${att.name} engages you at ${RN[b.range]} range. Set your battle orders.`)}
 function joinBattle(s,b,target){if(!b)return;s.battle=b.id;b.parts.push({id:s.id,target,arriving:true});
- if(s.id==='you'){G.border={stance:'hold',target,missile:false,jettison:false};G.ui.tab='battle';log(`You join the fight at LONG range, targeting ${ship(target).name}.`);const t=ship(target);if(t.fac!=='pirate')crime(b,t)}
- else if(b.parts.some(p=>p.id==='you'))log(`${CLS[s.cls].d} ${s.name} arrives at LONG range and joins the battle.`)}
-function crime(b,t){if(b.crime)return;b.crime=true;const f=SYS[b.sys].fac;G.bounty[f]+=150;G.rep[f]-=2;
- feed(f,f==='haldane'?`Notice: Tern-class KITE is wanted for an attack on registered shipping. Bounty ${G.bounty[f]}cr. Docking privileges at Haldane are suspended.`:f==='vey'?`KITE jumped the ${t.name}. Co-op's not forgetting that. ${G.bounty[f]}cr on her.`:`KITE has drawn a weapon on the ${t.name}. The House notes it.`);chron(`Attacked the ${t.name}; now wanted in ${SYS[b.sys].name}.`)}
+ if(isP(s)){setBattleFor(s.id,target,`You join the fight at LONG range, targeting ${ship(target).name}.`);const t=ship(target);if(t.fac!=='pirate')crime(b,t,s)}
+ for(const p of b.parts){const h=ship(p.id);if(isP(h)&&h!==s)logP(h.id,`${CLS[s.cls].d} ${s.name} arrives at LONG range and joins the battle.`)}}
+function crime(b,t,att){b.crimes=b.crimes||{};if(b.crimes[att.id])return;b.crimes[att.id]=1;const f=SYS[b.sys].fac,P=PL(att.id);P.bounty[f]+=150;P.rep[f]-=2;
+ feed(f,f==='haldane'?`Notice: Tern-class ${att.name} is wanted for an attack on registered shipping. Bounty ${P.bounty[f]}cr. Docking privileges at Haldane are suspended.`:f==='vey'?`${att.name} jumped the ${t.name}. Co-op's not forgetting that. ${P.bounty[f]}cr on her.`:`${att.name} has drawn a weapon on the ${t.name}. The House notes it.`);chronP(att.id,`Attacked the ${t.name}; now wanted in ${SYS[b.sys].name}.`)}
 function battleAI(s,b,pt){const r=pt.arriving?'L':b.range,h=s.hull/s.maxHull;let t=ship(pt.target);
  if(s.cls==='Mule')return{stance:'open',eng:3,shd:1,wpn:0,sns:0,jettison:h<=.6&&cargoN(s)>0};
  if(s.cls==='Shrike'){if(h<=.4)return{stance:'open',eng:4,shd:2,wpn:0,sns:0};
@@ -113,25 +142,27 @@ function retarget(s,b){const o=b.parts.map(p=>ship(p.id)).filter(x=>x&&x!==s&&x.
 function leave(s,b,away){b.parts=b.parts.filter(p=>p.id!==s.id);s.battle=null;
  if(away){const a=R()*6.283;s.x=clamp(s.x+Math.cos(a)*18,2,98);s.y=clamp(s.y+Math.sin(a)*18,2,98)}
  if(s.cls==='Shrike')s.cool=Math.max(s.cool,4)}
+const humansIn=b=>b.parts.map(p=>ship(p.id)).filter(isP);
 function resolveBattle(b){
- b.round++;const L=[],me=b.parts.some(p=>p.id==='you');const ord={};
+ b.round++;const L=[],ord={};
  b.parts=b.parts.filter(p=>{const s=ship(p.id);return s&&s.hull>0});
+ const H0=humansIn(b).map(s=>s.id);
  for(const pt of b.parts){const s=ship(pt.id);let o;
-  if(s.id==='you'){const bo=G.border||{stance:'hold'};o={...s.p,stance:bo.stance,missile:bo.missile,jettison:bo.jettison,target:bo.target};pt.target=bo.target||pt.target}
+  if(isP(s)){const bo=PL(s.id).border||{stance:'hold'};o={...s.p,stance:bo.stance||'hold',missile:!!bo.missile,jettison:!!bo.jettison,target:bo.target};const bt=bo.target&&ship(bo.target);if(bt&&bt.battle===b.id)pt.target=bo.target}
   else o=battleAI(s,b,pt);
   ord[s.id]=o;s.p={eng:o.eng,shd:o.shd,wpn:o.wpn,sns:o.sns}}
  // jettison
  for(const pt of [...b.parts]){const s=ship(pt.id),o=ord[s.id];if(!o.jettison||!cargoN(s))continue;
   const w={id:'w'+(G.nid++),sys:s.sys,x:s.x+R()*4-2,y:s.y+R()*4-2,cargo:{...s.cargo},ttl:40,name:`Cargo dumped by ${s.name}`};G.wrecks.push(w);
   const what=Object.entries(s.cargo).map(([g,n])=>`${n}t ${GOODS[g].n}`).join(', ');s.cargo={};
-  L.push(`${s.name} JETTISONS cargo (${what}).`);if(s.id==='you'&&G.border)G.border.jettison=false;
+  L.push(`${s.name} JETTISONS cargo (${what}).`);if(isP(s)&&PL(s.id).border)PL(s.id).border.jettison=false;
   for(const p2 of [...b.parts]){const a=ship(p2.id);if(a.cls==='Shrike'&&p2.target===s.id){leave(a,b,false);a.cool=0;a.order={type:'salvage',wreck:w.id};L.push(`${a.name} breaks off to chase the cargo.`)}}
-  if(s.cls==='Mule'){leave(s,b,true);L.push(`${s.name} runs, hold empty.`);const d=s.order.loc;if(d){for(const g in w.cargo)G.markets[d][g]=Math.max(8,G.markets[d][g]-8);feed(LOC[d].sys==='haldane'?'haldane':SYS[LOC[d].sys].fac,`The ${s.name} was robbed on the way to ${LOC[d].name}. Expect ${what.replace(/\d+t /g,'')} to cost more.`);chron(`The ${s.name} was robbed in ${SYS[s.sys].name}.`)}}}
+  if(s.cls==='Mule'){leave(s,b,true);L.push(`${s.name} runs, hold empty.`);const d=s.order.loc;if(d){for(const g in w.cargo)G.markets[d][g]=Math.max(8,G.markets[d][g]-8);feed(SYS[LOC[d].sys].fac,`The ${s.name} was robbed on the way to ${LOC[d].name}. Expect ${what.replace(/\d+t /g,'')} to cost more.`);for(const pid of H0)chronP(pid,`The ${s.name} was robbed in ${SYS[s.sys].name}.`)}}}
  // range contest
  let c=0,op=0,h=0;for(const pt of b.parts){const o=ord[pt.id];if(o.stance==='close')c+=o.eng;else if(o.stance==='open')op+=o.eng;else h+=o.eng}
  const band=['C','M','L'];let i=band.indexOf(b.range);
  if(b.parts.length>1){
-  if(op>c+h){if(b.range==='L'){for(const pt of [...b.parts]){if(ord[pt.id].stance==='open'){const s=ship(pt.id);leave(s,b,true);L.push(`${s.id==='you'?'You slip':s.name+' slips'} away at LONG range (engines ${op} vs ${c+h}).`);if(s.id==='you'){G.order={type:'hold'};G.border=null}}}}
+  if(op>c+h){if(b.range==='L'){for(const pt of [...b.parts]){if(ord[pt.id].stance==='open'){const s=ship(pt.id);leave(s,b,true);L.push(`${s.name} slips away at LONG range (engines ${op} vs ${c+h}).`);if(isP(s)){PL(s.id).order={type:'hold'};PL(s.id).border=null}}}}
    else{b.range=band[i+1];L.push(`Engines ${op} open vs ${c+h} → range opens to ${RN[b.range]}.`)}}
   else if(c>op+h&&b.range!=='C'){b.range=band[i-1];L.push(`Engines ${c} close vs ${op+h} → range closes to ${RN[b.range]}.`)}
   else L.push(`Range holds at ${RN[b.range]} (close ${c} · open ${op} · hold ${h}).`)}
@@ -141,46 +172,49 @@ function resolveBattle(b){
  for(const {pt,v} of ini){const s=ship(pt.id);if(!s||s.hull<=0||s.battle!==b.id)continue;
   let t=ship(pt.target);if(!t||t.hull<=0||t.battle!==b.id)continue;
   const o=ord[s.id],r=pt.arriving?'L':b.range;let dmg=0;const parts=[];
-  if(o.wpn>0){const bn=o.sns>=3?1:0,rolls=[],dice=o.wpn+(s.id==='you'&&hasMod('turret')?1:0),nd=NEED[r]-(t.id==='you'&&r==='L'&&hasMod('fins')?1:0);for(let k=0;k<dice;k++){const a=d6(),e=d6(),tot=a+e+bn,hit=tot>=nd;if(hit)dmg+=DMG[r];rolls.push(`${a}+${e}${bn?'+1':''}=${tot}${hit?'✓':'✗'}`)}
-   parts.push(`${dice} laser${dice>1?'s':''} at ${RN[r]} (need ${nd}) [${rolls.join(' ')}]`);if(s.id==='you'&&hasMod('turret'))G.heat=clamp(G.heat+5,0,100)}
-  if(o.missile&&s.missiles>0&&r!=='C'){s.missiles--;const nd=(sh[t.id]>=3?8:7),a=d6(),e=d6(),hit=a+e>=nd;if(hit)dmg+=5;parts.push(`missile (need ${nd}) [${a}+${e}=${a+e}${hit?'✓ 5 dmg':'✗'}]`);if(s.id==='you'&&G.border)G.border.missile=false}
+  if(o.wpn>0){const bn=o.sns>=3?1:0,rolls=[],dice=o.wpn+(isP(s)&&hasModOf(s.id,'turret')?1:0),nd=NEED[r]-(isP(t)&&r==='L'&&hasModOf(t.id,'fins')?1:0);for(let k=0;k<dice;k++){const a=d6(),e=d6(),tot=a+e+bn,hit=tot>=nd;if(hit)dmg+=DMG[r];rolls.push(`${a}+${e}${bn?'+1':''}=${tot}${hit?'✓':'✗'}`)}
+   parts.push(`${dice} laser${dice>1?'s':''} at ${RN[r]} (need ${nd}) [${rolls.join(' ')}]`);if(isP(s)&&hasModOf(s.id,'turret')){const P=PL(s.id);P.heat=clamp((P.heat||0)+5,0,100)}}
+  if(o.missile&&s.missiles>0&&r!=='C'){s.missiles--;const nd=(sh[t.id]>=3?8:7),a=d6(),e=d6(),hit=a+e>=nd;if(hit)dmg+=5;parts.push(`missile (need ${nd}) [${a}+${e}=${a+e}${hit?'✓ 5 dmg':'✗'}]`);if(isP(s)&&PL(s.id).border)PL(s.id).border.missile=false}
   if(!parts.length)continue;
   const ab=Math.min(sh[t.id]||0,dmg);sh[t.id]-=ab;t.hull-=dmg-ab;
-  L.push(`(init ${v}) ${s.id==='you'?'You fire':s.name+' fires'} at ${t.id==='you'?'you':t.name}: ${parts.join(' + ')} → ${dmg} dmg${ab?`, shields soak ${ab}`:''}${dmg-ab>0?`, hull −${dmg-ab}`:''}.`);
-  if(s.id==='you'&&t.fac!=='pirate'&&dmg>=0)crime(b,t);
+  L.push(`(init ${v}) ${s.name} fires at ${t.name}: ${parts.join(' + ')} → ${dmg} dmg${ab?`, shields soak ${ab}`:''}${dmg-ab>0?`, hull −${dmg-ab}`:''}.`);
+  if(isP(s)&&t.fac!=='pirate')crime(b,t,s);
   if(t.hull<=0)destroyed(t,b,L)}
  for(const pt of b.parts)pt.arriving=false;
  b.parts=b.parts.filter(p=>{const s=ship(p.id);return s&&s.hull>0&&s.battle===b.id});
- for(const pt of b.parts){const s=ship(pt.id);const t=ship(pt.target);if(!t||t.battle!==b.id||t.hull<=0)pt.target=s.id==='you'?(b.parts.find(p=>p.id!=='you')||{}).id||null:retarget(s,b)}
- if(me&&G.border&&you().battle===b.id){const t=ship(G.border.target);if(!t||t.battle!==b.id){const p=b.parts.find(p=>p.id!=='you');G.border.target=p?p.id:null}}
- b.reveal={};for(const pt of b.parts)if(pt.id!=='you')b.reveal[pt.id]=ord[pt.id];
+ for(const pt of b.parts){const s=ship(pt.id);const t=ship(pt.target);if(!t||t.battle!==b.id||t.hull<=0)pt.target=isP(s)?(b.parts.find(p=>p.id!==s.id)||{}).id||null:retarget(s,b)}
+ for(const s of humansIn(b)){const P=PL(s.id);if(P.border){const t=ship(P.border.target);if(!t||t.battle!==b.id){const p=b.parts.find(p=>p.id!==s.id);P.border.target=p?p.id:null}}}
+ b.reveal={};for(const pt of b.parts)b.reveal[pt.id]=ord[pt.id];
  const active=b.parts.length>1&&b.parts.some(p=>{const s=ship(p.id);return p.target&&wants(s,ship(p.target))});
- if(me){G.lastRound={tick:G.tick,round:b.round,lines:L};for(const l of L)log(l)}
- if(!active)endBattle(b,me)}
+ for(const pid of H0){const P=PL(pid);if(!P)continue;P.lastRound={tick:G.tick,round:b.round,lines:L};for(const l of L)logP(pid,l)}
+ if(!active)endBattle(b);
+ G.rev=(G.rev||0)+1}
 function destroyed(t,b,L){
  const loot={...t.cargo};if(t.cls==='Shrike'){loot.ore=(loot.ore||0)+2}
  if(Object.keys(loot).length)G.wrecks.push({id:'w'+(G.nid++),sys:t.sys,x:t.x,y:t.y,cargo:loot,ttl:40,name:`Wreck of ${t.name}`});
- const me=b&&b.parts.some(p=>p.id==='you');
- if(t.id==='you'){L&&L.push(`KITE IS DESTROYED.`);insurance(b);return}
+ const hs=b?b.parts.map(p=>ship(p.id)).filter(s=>isP(s)&&s!==t):[];
+ const aimed=s=>{const p=b&&b.parts.find(q=>q.id===s.id);return p&&p.target===t.id};
+ if(isP(t)){L&&L.push(`${t.name} IS DESTROYED.`);insurance(t.id,b);for(const h of hs)chronP(h.id,`Destroyed the ${t.name}.`);return}
  L&&L.push(`${t.name} breaks apart.`);t.battle=null;G.ships=G.ships.filter(s=>s!==t);
  const f=SYS[t.sys].fac;
- if(t.cls==='Shrike'){if(me){G.credits+=t.bounty;G.rep[f]+=2;G.stats.kills++;keepsake('plate',t.name,`The nameplate of ${t.name}, pried from the wreck.`);chron(`Destroyed the raider ${t.name} for ${t.bounty}cr.`);
-   feed(f,f==='vey'?`Somebody finally put ${t.name} in the rocks. ${t.bounty}cr paid to KITE. Drinks are on her.`:f==='lamp'?`${t.name} burns no longer. The House pays KITE ${t.bounty}cr with thanks.`:`The raider ${t.name} has been destroyed. Bounty of ${t.bounty}cr paid to KITE.`)}
+ if(t.cls==='Shrike'){if(hs.length){for(const h of hs){const P=PL(h.id);P.credits+=t.bounty;P.rep[f]+=2;P.stats.kills++;keepsakeFor(h.id,'plate',t.name,`The nameplate of ${t.name}, pried from the wreck.`);chronP(h.id,`Destroyed the raider ${t.name} for ${t.bounty}cr.`)}
+   const who=hs.map(h=>h.name).join(' and ');
+   feed(f,f==='vey'?`Somebody finally put ${t.name} in the rocks. ${t.bounty}cr paid to ${who}. Drinks are on them.`:f==='lamp'?`${t.name} burns no longer. The House pays ${who} ${t.bounty}cr with thanks.`:`The raider ${t.name} has been destroyed. Bounty of ${t.bounty}cr paid to ${who}.`)}
   else feed(f,`The raider ${t.name} has been destroyed by a ${f==='haldane'?'Haldane patrol':'passing ship'}.`)}
  if(t.cls==='Mule'){const d=t.order.loc;if(d){for(const g in t.cargo)G.markets[d][g]=Math.max(8,G.markets[d][g]-15);
   const good=Object.keys(t.cargo).map(g=>GOODS[g].n).join(' and ')||'goods',df=SYS[LOC[d].sys].fac;
   feed(df,df==='haldane'?`Freighter ${t.name} failed to arrive at ${LOC[d].name}. ${good} will be rationed. Pilots with cargo are invited to tender.`:df==='vey'?`Lost the ${t.name} on the run to ${LOC[d].name}. ${good}'s gone dear. Bring some and name your price.`:`The ${t.name} will not reach ${LOC[d].name}. We are short of ${good}. The light remembers those who carry.`);
-  chron(`The freighter ${t.name} was destroyed in ${SYS[t.sys].name}${me?' — with KITE in the fight':''}.`)}
-  if(me){const f2=SYS[t.sys].fac;G.bounty[f2]+=100}}
- if(t.cls==='Warden'&&me){G.bounty.haldane+=400;feed('haldane',`A Haldane patrol cutter has been lost. KITE is to be stopped by any means. Bounty ${G.bounty.haldane}cr.`);chron(`Destroyed ${t.name} of the Haldane Authority.`)}}
-function insurance(b){const y=you();G.stats.deaths++;
- if(b){b.parts=b.parts.filter(p=>p.id!=='you')}
- const lost=Math.floor(G.credits*0.3);G.credits-=lost;y.cargo={};y.hull=y.maxHull;y.missiles=1;y.battle=null;y.sys='haldane';y.x=LOC.hst.x;y.y=LOC.hst.y;y.docked='hst';G.charge=0;G.order={type:'wait'};G.border=null;G.ui.tab='station';
- for(const m of y.missions)m.accepted=false;y.missions=[];
- feed('haldane',`Insurance claim settled for Tern-class KITE. A replacement hull is waiting at Haldane Station. Excess deducted: ${lost}cr.`);chron(`KITE was destroyed. Insurance paid out; ${lost}cr lost along with the cargo.`)}
-function endBattle(b,me){for(const p of b.parts){const s=ship(p.id);if(s){s.battle=null;if(s.cls==='Shrike')s.cool=Math.max(s.cool,3)}}
- G.battles=G.battles.filter(x=>x!==b);if(me&&you().battle===null){log(`The battle is over.`);G.border=null;if(!you().docked){G.order={type:'hold'};if(G.ui.tab==='battle')G.ui.tab='nav'}}
- if(you().battle===null&&G.ui.tab==='battle')G.ui.tab='nav'}
+  for(const h of hs)chronP(h.id,`The freighter ${t.name} was destroyed in ${SYS[t.sys].name}, with ${h.name} in the fight.`)}
+  for(const h of hs)if(aimed(h))PL(h.id).bounty[f]+=100}
+ if(t.cls==='Warden')for(const h of hs)if(aimed(h)){const P=PL(h.id);P.bounty.haldane+=400;feed('haldane',`A Haldane patrol cutter has been lost. ${h.name} is to be stopped by any means. Bounty ${P.bounty.haldane}cr.`);chronP(h.id,`Destroyed ${t.name} of the Haldane Authority.`)}}
+function insurance(pid,b){const y=ship(pid),P=PL(pid);P.stats.deaths++;
+ if(b){b.parts=b.parts.filter(p=>p.id!==pid)}
+ const lost=Math.floor(P.credits*0.3);P.credits-=lost;y.cargo={};y.paid={};y.hull=y.maxHull;y.missiles=1;y.battle=null;y.sys='haldane';y.x=LOC.hst.x;y.y=LOC.hst.y;y.docked='hst';P.charge=0;P.order={type:'wait'};P.border=null;if(P.ui)P.ui.tab='station';
+ for(const mid of y.missions||[]){const m=G.missions.find(x=>x.id===mid);if(m){m.accepted=false;m.by=null}}y.missions=[];
+ feed('haldane',`Insurance claim settled for Tern-class ${y.name}. A replacement hull is waiting at Haldane Station. Excess deducted: ${lost}cr.`);chronP(pid,`${y.name} was destroyed. Insurance paid out; ${lost}cr lost along with the cargo.`)}
+function endBattle(b){const hs=[];for(const p of b.parts){const s=ship(p.id);if(s){s.battle=null;if(s.cls==='Shrike')s.cool=Math.max(s.cool,3);if(isP(s))hs.push(s)}}
+ G.battles=G.battles.filter(x=>x!==b);
+ for(const s of hs){const P=PL(s.id);logP(s.id,`The battle is over.`);P.border=null;if(!s.docked){P.order={type:'hold'};if(P.ui&&P.ui.tab==='battle')P.ui.tab='nav'}}}
 
 /* ---------- movement / npc ---------- */
 function moveTo(s,x,y){const d=Math.hypot(x-s.x,y-s.y),v=speed(s);if(d>.01)s.ang=Math.atan2(y-s.y,x-s.x);if(d<=v){s.x=x;s.y=y;return true}s.x+=(x-s.x)/d*v;s.y+=(y-s.y)/d*v;return false}
@@ -200,10 +234,11 @@ function npcTick(s){
   const prey=G.ships.filter(t=>t.sys===s.sys&&!t.docked&&!t.battle&&t!==s&&wants(s,t)&&dist(s,t)<60&&detect(s,t)===2&&(t.cls==='Mule'||cargoN(t)>0||R()<.25));
   if(prey.length&&R()<.6){const t=prey.sort((a,b)=>(a.cls==='Mule'?0:1)-(b.cls==='Mule'?0:1))[0];const amb=detect(t,s)<2;s.order={type:'attack',target:t.id};s.p={eng:3,shd:0,wpn:0,sns:1};moveTo(s,t.x,t.y);if(dist(s,t)<=10){engage(s,t,amb);s.order={type:'hold'}};return}
   s.p={eng:0,shd:0,wpn:0,sns:1};if(dist(s,lair)>16){s.p.eng=1;moveTo(s,lair.x,lair.y)}return}
- if(s.cls==='Warden'){const y=you();
-  const fight=G.battles.find(b=>b.sys===s.sys&&b.parts.some(p=>{const x=ship(p.id);return x&&(x.fac==='pirate'||(x.id==='you'&&G.bounty.haldane>0))}));
+ if(s.cls==='Warden'){
+  const fight=G.battles.find(b=>b.sys===s.sys&&b.parts.some(p=>{const x=ship(p.id);return x&&(x.fac==='pirate'||(isP(x)&&PL(x.id).bounty.haldane>0))}));
   if(fight){s.p={eng:4,shd:2,wpn:1,sns:0};moveTo(s,fight.x,fight.y);if(dist(s,fight)<=12){const tg=fight.parts.map(p=>ship(p.id)).find(x=>x&&wants(s,x));if(tg)joinBattle(s,fight,tg.id)}return}
-  if(G.bounty.haldane>0&&y.sys===s.sys&&!y.docked&&detect(s,y)>=1){s.p={eng:4,shd:2,wpn:1,sns:0};moveTo(s,y.x,y.y);if(dist(s,y)<=10){engage(s,y);feed('haldane',`Patrol cutter ${s.name} is moving to intercept KITE.`)}return}
+  const y=G.ships.filter(q=>isP(q)&&PL(q.id).bounty.haldane>0&&q.sys===s.sys&&!q.docked&&detect(s,q)>=1).sort((a,b)=>dist(s,a)-dist(s,b))[0];
+  if(y){s.p={eng:4,shd:2,wpn:1,sns:0};moveTo(s,y.x,y.y);if(dist(s,y)<=10){engage(s,y);feed('haldane',`Patrol cutter ${s.name} is moving to intercept ${y.name}.`)}return}
   s.p={eng:2,shd:2,wpn:1,sns:2};const l=LOC[s.order.loc]||LOC.hst;if(moveTo(s,l.x,l.y))s.order={type:'patrol',loc:pick(SYS.haldane.locs.filter(x=>x.id!==l.id)).id}}}
 
 function playerTick(){const y=you();if(y.battle)return;y.mining=false;const o=G.order;
@@ -219,7 +254,7 @@ function playerTick(){const y=you();if(y.battle)return;y.mining=false;const o=G.
    else if(G.charge>=100){const from=y.sys;doJump(y,o.to);G.charge=0;G.order={type:'hold'};log(`Jump complete: ${SYS[from].name} → ${SYS[o.to].name}.`);G.ui.sel=null}
    else log(`Holding at the jump point while the drive charges (${Math.floor(G.charge)}%).`)}}
  else if(o.type==='mine'){const l=LOC[o.loc];if(arrive(l)){const room=y.cap-cargoN(y);if(room<=0){log(`Hold full — mining stopped.`);G.order={type:'hold'};return}
-   y.mining=true;const n=Math.min(room,1+(d6()>=4?1:0)+(y.p.wpn>=2?1:0));y.cargo.ore=(y.cargo.ore||0)+n;if(!G.home.ore){G.home.ore=1;keepsake('orejar','First ore',`A jar of the first ore you ever cut, from ${l.name}.`)}log(`Mining laser cuts ${n}t of ore (laser glare raises your signature).`)}}
+   y.mining=true;const n=Math.min(room,1+(d6()>=4?1:0)+(y.p.wpn>=2?1:0));y.cargo.ore=(y.cargo.ore||0)+n;if(G.home&&!G.home.ore){G.home.ore=1;keepsakeFor(CUR,'orejar','First ore',`A jar of the first ore you ever cut, from ${l.name}.`)}log(`Mining laser cuts ${n}t of ore (laser glare raises your signature).`)}}
  else if(o.type==='salvage'){const w=G.wrecks.find(w=>w.id===o.wreck);if(!w){log(`The debris is gone.`);G.order={type:'hold'};return}
    if(moveTo(y,w.x,w.y)){let got=[];for(const g in w.cargo){const n=Math.min(w.cargo[g],y.cap-cargoN(y));if(n>0){y.cargo[g]=(y.cargo[g]||0)+n;w.cargo[g]-=n;got.push(`${n}t ${GOODS[g].n}`)}if(!w.cargo[g])delete w.cargo[g]}
     if(!Object.keys(w.cargo).length)G.wrecks=G.wrecks.filter(x=>x!==w);log(got.length?`Scooped ${got.join(', ')}.`:`Hold is full — nothing scooped.`);G.order={type:'hold'}}}
@@ -227,21 +262,26 @@ function playerTick(){const y=you();if(y.battle)return;y.mining=false;const o=G.
    const lv=G.contacts.find(c=>c.id===t.id);if(!lv){log(`You've lost the contact on sensors.`);G.order={type:'hold'};return}
    const amb=detect(t,y)<2;moveTo(y,t.x,t.y);if(dist(y,t)<=10){G.order={type:'hold'};engage(y,t,amb)}}
 }
-function rumour(l){{const cs=typeof CAST!=='undefined'&&CAST[l.id];if(cs&&cs.length&&R()<.75){const c=pick(cs),pir=G.ships.filter(s=>s.cls==='Shrike'&&s.sys===l.sys),pool=pir.length&&c.t.length&&R()<.7?c.t:(c.f.length?c.f:c.t);if(pool.length){const line=pick(pool).replace(/\{raider\}/g,pir.length?pick(pir).name:'someone');feed(SYS[l.sys].fac,`Rumour: ${c.name} says, "${line}"`);return}}}const pir=G.ships.filter(s=>s.cls==='Shrike'&&s.sys===l.sys);let t='';
+function rumour(l){{const cs=typeof CAST!=='undefined'&&CAST[l.id];if(cs&&cs.length&&R()<.75){const c=pick(cs),pir=G.ships.filter(s=>s.cls==='Shrike'&&s.sys===l.sys),pool=pir.length&&c.t.length&&R()<.7?c.t:(c.f.length?c.f:c.t);if(pool.length){const line=pick(pool).replace(/\{raider\}/g,pir.length?pick(pir).name:'someone');feedMe(SYS[l.sys].fac,`Rumour: ${c.name} says, "${line}"`);return}}}const pir=G.ships.filter(s=>s.cls==='Shrike'&&s.sys===l.sys);let t='';
  if(l.id==='vho')t=pir.length&&R()<.75?`A belter at the bar swears something is sitting dark in the belt. "Heat signature like a ghost."`:pir.length?`Bar talk says the belt's been quiet for days.`:R()<.3?`Somebody at the bar says there's a raider in the belt. Nobody can say which one.`:`The bar is talking about ore prices, nothing else.`;
  else if(l.id==='clh')t=pir.length&&R()<.7?`A Lamplighter mentions a ship that runs without lights near Ember Drift.`:`The Lamplighters are arguing about how long the lane has left.`;
  else if(l.sys==='haldane')t=G.ships.some(s=>s.cls==='Shrike'&&s.sys==='vey')?`Haulers in the canteen say nobody crosses Vey with their engines lit.`:`The canteen is quiet.`;
- if(t)feed(SYS[l.sys].fac,`Rumour: ${t}`)}
+ if(t)feedMe(SYS[l.sys].fac,`Rumour: ${t}`)}
 
 /* ---------- world tick ---------- */
 function scan(){const y=you();G.contacts=[];if(y.docked)return;
  for(const s of G.ships){if(s===y||s.sys!==y.sys)continue;const lv=detect(y,s);if(!lv)continue;
   const c={id:s.id,lv,x:s.x,y:s.y,sig:s.sig,battle:!!s.battle};if(lv===1){c.x=clamp(s.x+R()*12-6,1,99);c.y=clamp(s.y+R()*12-6,1,99)}G.contacts.push(c)}}
-function advance(){if(G.over)return;const y=you();
- G.tick++;y.ping=G.ui.ping;G.ui.ping=false;
- for(const b of [...G.battles])if(b.round>=0&&b.made!==G.tick)resolveBattle(b);
- playerTick();
- for(const s of [...G.ships])if(s.id!=='you'&&G.ships.includes(s))npcTick(s);
+function tripCore(){const y=you();const on=Object.keys(G.brk).filter(k=>G.brk[k]&&y.p[k]>0);if(!on.length){G.heat=90;return null}
+ const k=on.sort((a,b)=>y.p[b]-y.p[a])[0];G.brkPrev[k]=y.p[k];y.p[k]=0;G.brk[k]=false;G.heat=70;
+ log(`BREAKER TRIPPED: ${PN[k]} lost power. Reset it in the reactor room.`);return k}
+/* force: in multiplayer, also resolve battles that have human players in them (used at the deadline). */
+function advance(force){if(G.over)return;const multi=!!G.players;
+ G.tick++;
+ for(const pid of pids())withPlayer(pid,()=>{const y=you();y.ping=G.ui.ping;G.ui.ping=false});
+ for(const b of [...G.battles]){if(b.round<0||b.made===G.tick)continue;if(!multi||force||!b.parts.some(p=>isP(ship(p.id))))resolveBattle(b)}
+ for(const pid of pids())withPlayer(pid,playerTick);
+ for(const s of [...G.ships])if(!isP(s)&&G.ships.includes(s))npcTick(s);
  for(const b of G.battles)if(!b.made)b.made=G.tick;
  // economy
  for(const id in G.markets)for(const g in GOODS){const m=LOC[id].mkt[g];let st=G.markets[id][g];
@@ -256,35 +296,53 @@ function advance(){if(G.over)return;const y=you();
  const Lt=light();
  if(Math.floor(Lt/10)<G.lastDecile){G.lastDecile=Math.floor(Lt/10);feed('lamp',`Orrin burns at ${Math.round(Lt)}%. The lanes to the outer dark grow thin.`)}
  for(const l of LANES){if(!l.close)continue;const k=laneKey(l.a,l.b);if(G.closed[k])continue;
-  if(Lt<l.close){G.closed[k]=true;feed('lamp',`The Vey–Cinder lane has gone dark. Cinder Reach stands alone now.`);chron(`The Vey–Cinder lane closed. KITE was in ${SYS[y.sys].name}.`);
+  if(Lt<l.close){G.closed[k]=true;feed('lamp',`The Vey–Cinder lane has gone dark. Cinder Reach stands alone now.`);for(const pid of pids()){const s=ship(pid);if(s)chronP(pid,`The Vey–Cinder lane closed. ${s.name} was in ${SYS[s.sys].name}.`)}
    for(const m of G.missions)if(LOC[m.loc].sys==='cinder'&&!m.accepted)m.due=G.tick;continue}
   const rem=Math.ceil((Lt-l.close)/0.6);if((rem===10||rem===3)&&!G.warned[rem]){G.warned[rem]=1;feed('lamp',`The Vey–Cinder lane will go dark in about ${rem} ticks. Choose which side of it you mean to be on.`)}}
- G.charge=Math.min(100,G.charge+60*SYS[y.sys].bright*Lt/100*(hasMod('scoop')?1+(1-SYS[y.sys].bright)*1.5:1));
+ for(const pid of pids())withPlayer(pid,()=>{const y=you();G.charge=Math.min(100,G.charge+60*SYS[y.sys].bright*Lt/100*(hasModOf(CUR,'scoop')?1+(1-SYS[y.sys].bright)*1.5:1))});
  // missions
  for(const id in G.markets)for(const g in GOODS){if(LOC[id].mkt[g]<=1.1)continue;
   if(G.markets[id][g]<50&&!G.missions.some(m=>m.loc===id&&m.good===g)&&(LOC[id].sys!=='cinder'||!G.closed['cinder-vey'])){
    const q=8+Math.floor(R()*7);G.missions.push({id:'m'+(G.nid++),loc:id,good:g,qty:q,done:0,reward:Math.round(q*GOODS[g].base*LOC[id].mkt[g]*.6+80),due:G.tick+22,accepted:false});
    feed(SYS[LOC[id].sys].fac,`Contract posted at ${LOC[id].name}: ${q}t of ${GOODS[g].n} wanted. Board has details.`)}}
- for(const m of [...G.missions])if(m.due<G.tick){G.missions=G.missions.filter(x=>x!==m);if(m.accepted){y.missions=y.missions.filter(x=>x!==m.id);G.rep[SYS[LOC[m.loc].sys].fac]-=1;log(`Contract for ${m.qty}t ${GOODS[m.good].n} to ${LOC[m.loc].name} expired unfulfilled.`)}}
+ for(const m of [...G.missions])if(m.due<G.tick){G.missions=G.missions.filter(x=>x!==m);if(m.accepted){const pid=m.by||'you',s=ship(pid);if(s){s.missions=(s.missions||[]).filter(x=>x!==m.id);PL(pid).rep[SYS[LOC[m.loc].sys].fac]-=1;logP(pid,`Contract for ${m.qty}t ${GOODS[m.good].n} to ${LOC[m.loc].name} expired unfulfilled.`)}}}
  for(const s of G.ships)s.sig=sigOf(s);
- scan();y.ping=false;y.vent=false;
- {const u=y.p.eng+y.p.shd+y.p.wpn+y.p.sns;if(!y.docked){G.heat=clamp(G.heat+(u-5+(y.battle?1:0))*6,0,100);if(G.heat>=100)trip()}else G.heat=Math.max(0,G.heat-30)}
- if(y.battle)G.ui.tab='battle';
- if(G.tick>=SEASON){G.over=true;G.ui.tab='final';chron(`The last light of the season failed with KITE in ${SYS[y.sys].name}.`)}
+ for(const pid of pids())withPlayer(pid,()=>{const y=you();scan();y.ping=false;y.vent=false;
+  const u=y.p.eng+y.p.shd+y.p.wpn+y.p.sns;if(!y.docked){G.heat=clamp(G.heat+(u-5+(y.battle?1:0))*6,0,100);if(G.heat>=100)(typeof trip==='function'?trip():tripCore())}else G.heat=Math.max(0,G.heat-30);
+  if(y.battle&&G.ui)G.ui.tab='battle'});
+ if(G.tick>=SEASON){G.over=true;for(const pid of pids()){const s=ship(pid),P=PL(pid);if(s)chronP(pid,`The last light of the season failed with ${s.name} in ${SYS[s.sys].name}.`);if(P.ui)P.ui.tab='final'}}
+ G.rev=(G.rev||0)+1;
  save()}
 
 function save(){try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
 function load(){try{const s=localStorage.getItem(KEY);if(s){const g=JSON.parse(s);if(g&&g.v===1){G=g;return true}}}catch(e){}return false}
 
 /* ---------- trading ---------- */
-function buy(g,n){const y=you(),id=y.docked;if(!id)return;n=Math.min(n,y.cap-cargoN(y),Math.floor(G.markets[id][g])-5);let k=0,spent=0;
+function buy(g,n){const y=you(),id=y.docked;if(!id||!GOODS[g])return;n=Math.min(n,y.cap-cargoN(y),Math.floor(G.markets[id][g])-5);let k=0,spent=0;
  while(k<n){const p=buyP(id,g);if(G.credits<p)break;G.credits-=p;spent+=p;G.markets[id][g]--;k++}
  if(k){y.cargo[g]=(y.cargo[g]||0)+k;y.paid=y.paid||{};y.paid[g]=((y.paid[g]||0)+spent);log(`Bought ${k}t ${GOODS[g].n} for ${spent}cr.`)}}
-function sell(g,n){const y=you(),id=y.docked;if(!id)return;n=Math.min(n,y.cargo[g]||0);let got=0;
+function sell(g,n){const y=you(),id=y.docked;if(!id||!GOODS[g])return;n=Math.min(n,y.cargo[g]||0);let got=0;
  for(let k=0;k<n;k++){got+=sellP(id,g);G.markets[id][g]++}
  if(!n)return;y.cargo[g]-=n;if(!y.cargo[g])delete y.cargo[g];G.credits+=got;G.stats.trades++;
  const paid=y.paid&&y.paid[g]?Math.round(y.paid[g]*n/((y.cargo[g]||0)+n)):0;if(y.paid&&y.paid[g]){y.paid[g]-=paid;G.stats.profit+=got-paid}
  log(`Sold ${n}t ${GOODS[g].n} for ${got}cr${paid?` (${got-paid>=0?'+':''}${got-paid}cr on cost)`:''}.`);
- for(const m of G.missions)if(m.accepted&&m.loc===id&&m.good===g&&m.done<m.qty){m.done=Math.min(m.qty,m.done+n);if(m.done>=m.qty){G.credits+=m.reward;G.rep[SYS[LOC[id].sys].fac]+=2;G.missions=G.missions.filter(x=>x!==m);y.missions=y.missions.filter(x=>x!==m.id);
-  feed(SYS[LOC[id].sys].fac,`Contract fulfilled: KITE delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name}. ${m.reward}cr paid.`);chron(`Delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name} on contract (${m.reward}cr).`)}}}
+ for(const m of G.missions)if(m.accepted&&(!m.by||m.by===CUR)&&m.loc===id&&m.good===g&&m.done<m.qty){m.done=Math.min(m.qty,m.done+n);if(m.done>=m.qty){G.credits+=m.reward;G.rep[SYS[LOC[id].sys].fac]+=2;G.missions=G.missions.filter(x=>x!==m);y.missions=(y.missions||[]).filter(x=>x!==m.id);
+  feed(SYS[LOC[id].sys].fac,`Contract fulfilled: ${y.name} delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name}. ${m.reward}cr paid.`);chron(`Delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name} on contract (${m.reward}cr).`)}}}
 
+/* ---------- docked actions (shared by the local game and the server) ---------- */
+const ACTS=['buy','sell','accept','repair','rearm','donate','clear','fit','unfit','trinket','dump','livery'];
+function doAct(a,ds){const y=you();ds=ds||{};if(!ACTS.includes(a))return;
+ const docked=y.docked,needDock=['buy','sell','accept','repair','rearm','donate','clear','fit','unfit','trinket'];if(needDock.includes(a)&&!docked)return;
+ if(a==='buy')buy(ds.g,+ds.n);
+ else if(a==='sell')sell(ds.g,+ds.n);
+ else if(a==='accept'){const m=G.missions.find(m=>m.id===ds.id);y.missions=y.missions||[];if(m&&!m.accepted&&y.missions.length<2){m.accepted=true;m.by=CUR;y.missions.push(m.id);log(`Accepted contract: ${m.qty}t ${GOODS[m.good].n} to ${LOC[m.loc].name} by tick ${m.due}.`)}}
+ else if(a==='repair'){const c=(y.maxHull-y.hull)*10;if(c>0&&G.credits>=c){G.credits-=c;y.hull=y.maxHull;log(`Hull repaired for ${c}cr.`)}}
+ else if(a==='rearm'){const c=(3-y.missiles)*35;if(c>0&&G.credits>=c){G.credits-=c;y.missiles=3;log(`Missiles restocked for ${c}cr.`)}}
+ else if(a==='donate'){if(docked==='clh'&&G.credits>=100){G.credits-=100;if(G.home&&!G.home.lamp){G.home.lamp=1;keepsakeFor(CUR,'lantern','Gift of the House','The Lamplighters gave you a lantern for your gift.')}G.bonus+=1.2;G.rep.lamp+=1;feed('lamp',`${y.name} gives 100cr to the work. The House buys back a little light: Orrin now burns at ${Math.round(light())}%.`)}}
+ else if(a==='clear'){const c=Math.round(G.bounty.haldane*1.2);if(c>0&&y.sys!=='haldane'&&G.credits>=c){G.credits-=c;G.bounty.haldane=0;feedMe('vey',`Your Haldane record has gone missing. Nobody here knows how. ${c}cr, thanks.`)}}
+ else if(a==='fit'){const m=ds.v,sl=ds.s,d=MODS[m];if(d&&YARD[docked]&&YARD[docked].includes(m)&&G.mods&&!G.mods[sl]&&!hasModOf(CUR,m)&&G.credits>=d.p&&d.slots.includes(sl)){G.credits-=d.p;G.mods[sl]=m;applyMods();log(`${d.n} fitted to the ${SLOTS[sl].toLowerCase()} hardpoint.`);chron(`Fitted ${d.n.toLowerCase()}.`)}}
+ else if(a==='unfit'){const sl=ds.s,m=G.mods&&G.mods[sl];if(m){if(m==='pods'&&cargoN(y)>16){log(`Empty the pods first: you are carrying more than the main hold takes.`)}else{G.mods[sl]=null;G.credits+=Math.floor(MODS[m].p/2);applyMods();log(`${MODS[m].n} removed and sold back.`)}}}
+ else if(a==='trinket'){const t=ds.v,it=ITEMS[t];if(it&&SHOP[docked]&&SHOP[docked].includes(t)&&G.credits>=it.p){G.credits-=it.p;G.home.inv.push({t});log(`Bought a ${it.n.toLowerCase()}. It's in the crate in your bunk room.`)}}
+ else if(a==='dump'){if(cargoN(y)&&!docked&&!y.battle){G.wrecks.push({id:'w'+(G.nid++),sys:y.sys,x:y.x,y:y.y,cargo:{...y.cargo},ttl:40,name:`Cargo dumped by ${y.name}`});y.cargo={};y.paid={};log(`Release handle pulled. The hold empties into space.`)}}
+ else if(a==='livery'){if(G.livery&&(ds.k==='hull'||ds.k==='acc')&&/^#[0-9a-f]{6}$/i.test(ds.v||''))G.livery[ds.k]=ds.v}
+ G.rev=(G.rev||0)+1}
