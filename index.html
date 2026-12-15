@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orrin — slice 1</title>
+<meta name="claude:search" content="A turn-based space trading and combat game played entirely from a retro cockpit of instrument screens. You fly a small hauler between three star systems lit by a dying star, trade cargo, hide from or hunt raiders on sensors, and fight with power allocation, range bands and dice rolls. Old-school wireframe viewscreen, Elite-like economy, submarine-style stealth.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div><div class="t">ORRIN</div><div class="sub">slice 1 · prototype</div></div>
+  <div id="ro"></div>
+  <div class="hb"><button data-act="mute" id="mute">Sound on</button><button data-act="help">How to play</button><button data-act="new">New game</button></div>
+</header>
+
+<main>
+  <section class="mon" id="shipp">
+    <h2 id="shiph">KITE · Tern-class hauler</h2>
+    <div class="row" id="viewtog" style="margin-bottom:8px"></div>
+    <div class="scr"><canvas id="ship" aria-label="Ship interior. Click a room to walk there."></canvas></div>
+    <div class="row" id="rooms" style="margin-top:10px"></div>
+    <div id="livery"></div>
+    <div id="hud"></div>
+  </section>
+  <section id="console"></section>
+</main>
+
+<div id="ov"><div class="box" id="ovb"></div></div>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ship.js"></script>
+<script src="js/home.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/mods.js"></script>
+<script src="js/main.js"></script>
+<script src="js/content.js"></script>
+</body>
+</html>

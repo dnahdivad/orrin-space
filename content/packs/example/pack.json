@@ -1,0 +1,33 @@
+{
+  "name": "Example pack",
+  "author": "Claude",
+  "items": [
+    {
+      "id": "tinbot",
+      "name": "Tin robot",
+      "image": "tinbot.png",
+      "kind": "small",
+      "price": 15,
+      "sold_at": ["vho", "hst"],
+      "colour": "#a8bcc4",
+      "description": "A wind-up tin robot. Its key is missing."
+    }
+  ],
+  "cast": [
+    {
+      "id": "mags",
+      "name": "Old Mags",
+      "station": "vho",
+      "portrait": "mags.png",
+      "bio": "Retired belt miner. Drinks alone, hears everything.",
+      "rumours_true": [
+        "{raider} has been sitting dark in the belt for days. Don't light your engines near the rocks.",
+        "I saw a heat bloom near the belt last shift. Someone's waiting out there."
+      ],
+      "rumours_false": [
+        "The belt's been quiet. Nobody's out there, love.",
+        "Haldane's sending a patrol through Vey next week. You'll see."
+      ]
+    }
+  ]
+}
