@@ -31,7 +31,11 @@ async function syncHome(){try{const v=await api('/api/cosmetic',{home:G.home});h
 function waitText(){const w=G&&G.wait;if(!w)return'';
  const left=Math.max(0,w.deadline-Date.now()),hrs=Math.floor(left/3600000),mins=Math.floor(left%3600000/60000);
  const others=(w.others||[]).map(o=>`${o.name} ${o.inBattle?'(in battle)':o.ready?'✓':'…'}`).join(' · ');
- return `${w.me?'Orders in.':'Your orders are not in yet.'} ${others} · next tick by ${hrs}h ${mins}m`}
+ const waiting=(w.others||[]).filter(o=>!o.ready&&!o.inBattle).map(o=>o.name);
+ const tail=`The galaxy moves on when everyone has committed, or in ${hrs}h ${mins}m at the latest.`;
+ if(w.me)return waiting.length?`✓ Your orders are in. Waiting for ${waiting.join(' and ')} to commit. ${tail} You can still change your orders and commit again.`:`✓ Your orders are in. ${tail}`;
+ return `Your orders are not in yet. Others: ${others}. ${tail}`}
+function waitLabel(){const w=G&&G.wait;if(!w||!w.me)return null;const n=(w.others||[]).filter(o=>!o.ready&&!o.inBattle).map(o=>o.name);return n.length?`✓ WAITING FOR ${n.join(' & ')}`:null}
 async function netStart(){
  $('#console').innerHTML='<section class="mon"><h2>Connecting to the galaxy…</h2></section>';
  try{const v=await api('/api/view');applyView(v,false);boot();setInterval(netRefresh,5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)netRefresh()})}

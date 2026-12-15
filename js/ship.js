@@ -132,7 +132,7 @@ function rHud(){const y=you(),S=$('#hud');if(!S)return;
  S.innerHTML=`<div><div>${y.battle?'In battle':'Order'}: <span class="gd">${esc(y.battle?'stance '+((G.border||{}).stance||'hold'):orderText())}</span></div>
  <div class="muted" style="font-size:13px;margin-top:4px">Reactor heat <span id="heatv"></span></div><div class="heat"><i id="heatb"></i></div>
  <div id="btimer" class="em" style="margin-top:4px"></div><div id="alert"></div>${window.ONLINE?`<div class="muted" style="font-size:13px;margin-top:4px">${esc(waitText())}</div>${netErr?`<div class="rd" style="font-size:13px">${esc(netErr)}</div>`:''}`:''}</div>
- <div><button class="key big" data-act="commit">${G.over?'SEASON OVER':y.battle?'COMMIT ROUND ▸':'COMMIT ▸ TICK '+(G.tick+1)}</button></div>`;updHud()}
+ <div><button class="key big" data-act="commit">${G.over?'SEASON OVER':(window.ONLINE&&waitLabel())||(y.battle?'COMMIT ROUND ▸':'COMMIT ▸ TICK '+(G.tick+1))}</button></div>`;updHud()}
 function updHud(){const y=you(),hb=$('#heatb');if(!hb)return;const col=G.heat>=80?'var(--red)':G.heat>=60?'var(--ember)':'var(--cyan)';hb.style.width=G.heat+'%';hb.style.background=col;
  const nd=$('#needle');if(nd)nd.style.transform=`rotate(${-90+G.heat*1.8}deg)`;const hn=$('#heatn');if(hn)hn.textContent=Math.round(G.heat);
  $('#heatv').textContent=`${Math.round(G.heat)}%${G.heat>=60?' · heat bloom +2 signature':''}`;
