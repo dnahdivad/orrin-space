@@ -14,8 +14,8 @@ const ROOT=path.join(__dirname,'..');
 const PORT=+process.env.PORT||8000;
 const STATE=process.env.STATE_FILE||path.join(ROOT,'data','state.json');
 const DL=(+process.env.DEADLINE_HOURS||12)*3600e3;
-const PLAYERS=(process.env.PLAYERS||'').split(',').map(s=>s.trim()).filter(Boolean).map(s=>{const[id,name,token]=s.split(':');return{id,name,token}});
-for(const p of PLAYERS){if(!/^[a-z0-9]{2,16}$/.test(p.id||'')||p.id==='you'||!p.name||!p.token||p.token.length<16){console.error('Bad PLAYERS entry. Use id:SHIPNAME:token with a lowercase id and a token of 16+ characters.');process.exit(1)}}
+const PLAYERS=(process.env.PLAYERS||'').replace(/^["']|["']$/g,'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).map(s=>{const[id,name,token]=s.split(':').map(x=>(x||'').trim());return{id:id.toLowerCase(),name:name.toUpperCase(),token}});
+for(const p of PLAYERS){const why=!/^[a-z0-9]{2,16}$/.test(p.id)?'the id should be 2-16 letters or digits':p.id==='you'?'the id cannot be "you"':!p.name?'the ship name is missing':!p.token?'the token is missing':p.token.length<16?`the token is only ${p.token.length} characters (needs 16+)`:'';if(why){console.error(`Bad PLAYERS entry for "${p.id}" (ship "${p.name}"): ${why}. Format: id:SHIPNAME:token, entries separated by commas.`);process.exit(1)}}
 if(!PLAYERS.length){console.error('Set PLAYERS, e.g. dave:KITE:longrandomtoken,dan:MOTH:anotherlongtoken');process.exit(1)}
 
 /* ---- load the game code into a sandbox ---- */
