@@ -1,0 +1,48 @@
+{
+  "name": "Dan's pack",
+  "author": "Dan",
+  "items": [
+    {
+      "id": "magicduck",
+      "name": "Magic Duck",
+      "image": "magicduck.png",
+      "kind": "small",
+      "price": 20,
+      "sold_at": ["hpl", "vho"],
+      "colour": "#f2f4f6",
+      "description": "Although it's an inanimate plushie, you can't help but feel there's more to it."
+    },
+    {
+      "id": "rawscience",
+      "name": "Raw Science",
+      "image": "rawscience.png",
+      "kind": "small",
+      "price": 50,
+      "sold_at": ["vho", "clh"],
+      "colour": "#f06fae",
+      "description": "A glass filled with a weird pink and yellow cocktail."
+    }
+  ],
+  "cast": [
+    {
+      "id": "otto",
+      "name": "Herr Otto",
+      "station": "vho",
+      "portrait": "otto.png",
+      "bio": "A retired soldier, stuck living in the past of a war that never finished.",
+      "rumours_true": [
+        "That {raider}... They have a magnificent ship. I passed by them in the belt and couldn't help but marvel at its design.",
+        "Some people need to stop neglecting the weapons on their ship, like {raider} hiding out in the belt.",
+        "I should be wary passing through the belt, {raider} is packing some serious weaponry, and it isn't just for show.",
+        "{raider} is camping out in the belt. Reminds me of my glory days staying hunkered up in my ship during battle.",
+        "I despise people like {raider} who refuse to fulfil their battleship's purpose. They're somewhere along the belt hiding like a coward."
+      ],
+      "rumours_false": [
+        "I hope my buddy's alright after going off grid... I loved his ship, it was an oldie, but a goldie.",
+        "Ever since Orrin started dying out, the machines of war have too. It's sad to see such beautiful creations get left to collect dust.",
+        "How did I let my own ship turn into such a rust bucket? She's only good for carrying memories now...",
+        "If we had just continued on... victory might've been ours."
+      ]
+    }
+  ]
+}
