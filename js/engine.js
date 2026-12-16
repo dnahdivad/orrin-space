@@ -32,7 +32,7 @@ const RN={L:'LONG',M:'MEDIUM',C:'CLOSE'},NEED={L:10,M:8,C:6},DMG={L:1,M:2,C:3};
    Multiplayer (server): G.players[pid] holds per-player fields; withPlayer(pid,fn)
    swaps them onto G while fn runs, so the same code serves both. */
 let G,CUR='you';
-const PF=['credits','order','border','charge','heat','brk','brkPrev','contacts','rep','bounty','stats','home','mods','livery','chron','lastRound','ui','feed'];
+const PF=['credits','order','border','charge','heat','brk','brkPrev','contacts','rep','bounty','stats','home','mods','livery','chron','lastRound','ui','feed','talk','flags'];
 const PN={eng:'Engines',shd:'Shields',wpn:'Weapons',sns:'Sensors'};
 const ship=id=>G.ships.find(s=>s.id===id);
 const you=()=>ship(CUR);
@@ -330,7 +330,30 @@ function sell(g,n){const y=you(),id=y.docked;if(!id||!GOODS[g])return;n=Math.min
   feed(SYS[LOC[id].sys].fac,`Contract fulfilled: ${y.name} delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name}. ${m.reward}cr paid.`);chron(`Delivered ${m.qty}t of ${GOODS[g].n} to ${LOC[id].name} on contract (${m.reward}cr).`)}}}
 
 /* ---------- docked actions (shared by the local game and the server) ---------- */
-const ACTS=['buy','sell','accept','repair','rearm','donate','clear','fit','unfit','trinket','dump','livery'];
+const ACTS=['buy','sell','accept','repair','rearm','donate','clear','fit','unfit','trinket','dump','livery','talk'];
+/* ---------- bar conversations (written by pack authors; see CONTENT.md) ---------- */
+function castAt(st,id){return(typeof CAST!=='undefined'&&CAST[st]||[]).find(c=>c.id===id&&c.talk)}
+function talkFill(t,c){const y=you(),l=LOC[y.docked],pir=G.ships.filter(s=>s.cls==='Shrike'&&s.sys===y.sys);
+ return String(t||'').replace(/\{raider\}/g,pir.length?pick(pir).name:'nobody').replace(/\{ship\}/g,y.name).replace(/\{station\}/g,l?l.name:'').replace(/\{system\}/g,SYS[y.sys].name)}
+function talkOk(c,o){const F=G.flags||{},k=f=>c.pack+':'+f;
+ if(o.if&&![].concat(o.if).every(f=>F[k(f)]))return false;if(o.unless&&[].concat(o.unless).some(f=>F[k(f)]))return false;
+ if(o.raider===true&&!G.ships.some(s=>s.cls==='Shrike'&&s.sys===you().sys))return false;if(o.raider===false&&G.ships.some(s=>s.cls==='Shrike'&&s.sys===you().sys))return false;return true}
+function talkGo(c,n){const node=c.talk.nodes[n];if(!node){G.talk=null;return}
+ G.flags=G.flags||{};if(node.set)for(const f of [].concat(node.set))G.flags[c.pack+':'+f]=true;
+ const raider=G.ships.some(s=>s.cls==='Shrike'&&s.sys===you().sys);
+ const say=talkFill(!raider&&node.say_quiet?node.say_quiet:node.say,c);
+ const opts=(node.options||[]).map((o,i)=>({o,i})).filter(({o})=>talkOk(c,o)).slice(0,6).map(({o,i})=>({i,text:talkFill(o.text,c),cost:Math.max(0,Math.round(+o.cost||0)),end:!o.go}));
+ G.talk={st:you().docked,c:c.id,n,say,opts};if(!opts.length)G.talk.opts=[{i:-1,text:'Leave',cost:0}]}
+function talkAct(ds){const y=you();if(!y.docked){G.talk=null;return}
+ const c=castAt(y.docked,String(ds.c||''));if(!c){G.talk=null;return}
+ if(ds.o===undefined||ds.o===''||!G.talk||G.talk.c!==c.id||G.talk.st!==y.docked){talkGo(c,c.talk.start||'start');return}
+ const i=+ds.o;if(i<0||!G.talk.opts.some(o=>o.i===i)){G.talk=null;return}
+ const o=(c.talk.nodes[G.talk.n].options||[])[i];if(!o||!talkOk(c,o)){G.talk=null;return}
+ const cost=Math.max(0,Math.round(+o.cost||0));if(cost>G.credits){G.talk.say='You check your pockets. Not enough credits.';return}
+ G.credits-=cost;G.flags=G.flags||{};if(o.set)for(const f of [].concat(o.set))G.flags[c.pack+':'+f]=true;
+ if(o.gift){const t='pk_'+c.pack+'_'+o.gift;if(ITEMS[t]&&G.home){G.home.inv.push({t});log(`${c.name} gave you a ${ITEMS[t].n.toLowerCase()}. It's in the crate in your bunk room.`)}}
+ if(o.log)chron(talkFill(o.log,c));
+ if(o.go)talkGo(c,o.go);else G.talk=null}
 function doAct(a,ds){const y=you();ds=ds||{};if(!ACTS.includes(a))return;
  const docked=y.docked,needDock=['buy','sell','accept','repair','rearm','donate','clear','fit','unfit','trinket'];if(needDock.includes(a)&&!docked)return;
  if(a==='buy')buy(ds.g,+ds.n);
@@ -344,5 +367,6 @@ function doAct(a,ds){const y=you();ds=ds||{};if(!ACTS.includes(a))return;
  else if(a==='unfit'){const sl=ds.s,m=G.mods&&G.mods[sl];if(m){if(m==='pods'&&cargoN(y)>16){log(`Empty the pods first: you are carrying more than the main hold takes.`)}else{G.mods[sl]=null;G.credits+=Math.floor(MODS[m].p/2);applyMods();log(`${MODS[m].n} removed and sold back.`)}}}
  else if(a==='trinket'){const t=ds.v,it=ITEMS[t];if(it&&SHOP[docked]&&SHOP[docked].includes(t)&&G.credits>=it.p){G.credits-=it.p;G.home.inv.push({t});log(`Bought a ${it.n.toLowerCase()}. It's in the crate in your bunk room.`)}}
  else if(a==='dump'){if(cargoN(y)&&!docked&&!y.battle){G.wrecks.push({id:'w'+(G.nid++),sys:y.sys,x:y.x,y:y.y,cargo:{...y.cargo},ttl:40,name:`Cargo dumped by ${y.name}`});y.cargo={};y.paid={};log(`Release handle pulled. The hold empties into space.`)}}
+ else if(a==='talk')talkAct(ds);
  else if(a==='livery'){if(G.livery&&(ds.k==='hull'||ds.k==='acc')&&/^#[0-9a-f]{6}$/i.test(ds.v||''))G.livery[ds.k]=ds.v}
  G.rev=(G.rev||0)+1}

@@ -25,7 +25,7 @@ var __W=(()=>{
   return JSON.parse(JSON.stringify({v:1,online:true,tick:G.tick,round:myB?myB.round:0,rev:G.rev,bonus:G.bonus,markets:G.markets,
    missions:G.missions.map(m=>({...m,by:m.by?map(m.by):m.by})),closed:G.closed,warned:G.warned,lastDecile:G.lastDecile,over:G.over,nid:G.nid,
    credits:G.credits,charge:G.charge,heat:G.heat,brk:G.brk,brkPrev:G.brkPrev,rep:G.rep,bounty:G.bounty,stats:G.stats,home:G.home,mods:G.mods,livery:G.livery,
-   chron:G.chron,lastRound:G.lastRound,feed:G.feed,order:G.order,border:G.border?{...G.border,target:G.border.target&&map(G.border.target)}:null,
+   chron:G.chron,talk:G.talk||null,flags:G.flags||{},lastRound:G.lastRound,feed:G.feed,order:G.order,border:G.border?{...G.border,target:G.border.target&&map(G.border.target)}:null,
    contacts:G.contacts.map(c=>({...c,id:map(c.id)})),ships,battles,wrecks:G.wrecks.filter(w=>w.sys===y.sys),
    wait:{me:y.battle?!!G.bcommits[pid]:!!G.commits[pid],others,deadline:G.deadline}}))})}
  function commit(pid,o){o=o||{};

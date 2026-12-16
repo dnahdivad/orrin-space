@@ -1,3 +1,3 @@
 # Requests
 
-- **Talking to bar characters.** At the moment you only overhear one line when you dock. It would be good to be able to have an actual conversation with someone like Herr Otto.
+- ~~**Talking to bar characters.**~~ Done (Dec 2026). See "Conversations" in `CONTENT.md`.

@@ -8,7 +8,10 @@
       "image": "tinbot.png",
       "kind": "small",
       "price": 15,
-      "sold_at": ["vho", "hst"],
+      "sold_at": [
+        "vho",
+        "hst"
+      ],
       "colour": "#a8bcc4",
       "description": "A wind-up tin robot. Its key is missing."
     }
@@ -27,7 +30,68 @@
       "rumours_false": [
         "The belt's been quiet. Nobody's out there, love.",
         "Haldane's sending a patrol through Vey next week. You'll see."
-      ]
+      ],
+      "talk": {
+        "start": "hello",
+        "nodes": {
+          "hello": {
+            "say": "Sit down, you're blocking my light. What do you want?",
+            "options": [
+              {
+                "text": "Anything moving out in the belt?",
+                "go": "belt"
+              },
+              {
+                "text": "Buy her a drink",
+                "cost": 5,
+                "go": "drink",
+                "unless": "bought_drink"
+              },
+              {
+                "text": "Ask about the tin robot on the bar",
+                "go": "robot",
+                "if": "bought_drink",
+                "unless": "has_robot"
+              },
+              {
+                "text": "Leave"
+              }
+            ]
+          },
+          "belt": {
+            "say": "{raider}'s out there with the engines cold. I'd go round if I were you.",
+            "say_quiet": "Quiet as a grave. Doesn't mean it'll stay that way.",
+            "options": [
+              {
+                "text": "Thanks, Mags.",
+                "go": "hello"
+              }
+            ]
+          },
+          "drink": {
+            "say": "Well. Manners. Haven't seen those since the light was brighter.",
+            "set": "bought_drink",
+            "options": [
+              {
+                "text": "Back to it",
+                "go": "hello"
+              }
+            ]
+          },
+          "robot": {
+            "say": "Found it in a wreck off the belt. Key's gone. Take it, {ship}. It likes travelling.",
+            "options": [
+              {
+                "text": "Take the robot",
+                "gift": "tinbot",
+                "set": "has_robot",
+                "log": "Old Mags gave me a tin robot from a belt wreck.",
+                "go": "hello"
+              }
+            ]
+          }
+        }
+      }
     }
   ]
 }

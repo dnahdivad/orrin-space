@@ -19,7 +19,7 @@ async function loadPacks(){
    }
    for(const c of p.cast||[]){
     if(!c.name||!LOC[c.station])continue;
-    (CAST[c.station]=CAST[c.station]||[]).push({name:String(c.name),bio:String(c.bio||''),portrait:c.portrait?base+c.portrait:null,t:(c.rumours_true||[]).map(String),f:(c.rumours_false||[]).map(String)});
+    (CAST[c.station]=CAST[c.station]||[]).push({id:String(c.id||c.name).toLowerCase().replace(/[^a-z0-9_-]/g,''),pack:name,talk:c.talk&&typeof c.talk==='object'&&c.talk.nodes?c.talk:null,name:String(c.name),bio:String(c.bio||''),portrait:c.portrait?base+c.portrait:null,t:(c.rumours_true||[]).map(String),f:(c.rumours_false||[]).map(String)});
    }
   }catch(e){console.warn('Content pack failed to load:',name,e)}
  }
